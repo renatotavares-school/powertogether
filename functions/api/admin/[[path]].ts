@@ -171,9 +171,30 @@ export const onRequest = async ({request,env}:Context) => {
       return json({error:"Método não permitido."},405);
     }catch(error){return json({error:error instanceof Error?error.message:"Erro ao processar operação financeira."},400);}
   }
-  if (!config && !["document-upload-url","document-download","access-requests"].includes(resource)) return json({error:"Recurso não encontrado."},404);
+  if (!config && !["document-upload-url","document-download","athlete-photo-upload-url","athlete-photo-download","access-requests"].includes(resource)) return json({error:"Recurso não encontrado."},404);
 
   try {
+    if(resource==="athlete-photo-upload-url"&&request.method==="POST"){
+      if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de fotografias não está configurado."},503);
+      const body=await request.json() as {athlete_id?:string;file_name?:string;content_type?:string};
+      if(!body.athlete_id||!body.file_name||!body.content_type)return json({error:"Faltam dados da fotografia."},400);
+      if(!["image/jpeg","image/png","image/webp"].includes(body.content_type))return json({error:"Formato de fotografia não permitido."},400);
+      const found=await sql.query("SELECT id FROM public.athletes WHERE id=$1::uuid",[body.athlete_id]);if(!found.length)return json({error:"Atleta não encontrado."},404);
+      const safeName=body.file_name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);
+      const key=`athlete-photos/${body.athlete_id}/${crypto.randomUUID()}-${safeName}`;
+      const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+      const upload_url=await getSignedUrl(s3,new PutObjectCommand({Bucket:"powertogether-documents",Key:key,ContentType:body.content_type}),{expiresIn:300});
+      return json({upload_url,file_key:key,headers:{"Content-Type":body.content_type}});
+    }
+    if(resource==="athlete-photo-download"&&request.method==="GET"){
+      if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de fotografias não está configurado."},503);
+      if(!id)return json({error:"Identificador em falta."},400);
+      const found=await sql.query("SELECT photo_key FROM public.athletes WHERE id=$1::uuid",[id]);
+      if(!found.length||!found[0].photo_key)return json({error:"Fotografia não encontrada."},404);
+      const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+      const download_url=await getSignedUrl(s3,new GetObjectCommand({Bucket:"powertogether-documents",Key:String(found[0].photo_key)}),{expiresIn:300});
+      return Response.redirect(download_url,302);
+    }
     if (resource==="document-upload-url" && request.method==="POST") {
       if (!env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY || !env.AWS_ENDPOINT_URL_S3 || !env.AWS_REGION) return json({error:"O armazenamento de documentos ainda não está configurado no Cloudflare."},503);
       const body=await request.json() as {registration_id?:string;file_name?:string;content_type?:string};
