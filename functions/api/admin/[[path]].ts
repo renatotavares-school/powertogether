@@ -94,9 +94,13 @@ export const onRequest = async ({request,env}:Context) => {
       if (!keys.length) return json({error:"Não foram enviados campos válidos."},400);
       const values=keys.map(key=>body[key]===""?null:body[key]);
       if (request.method==="POST") {
+        if (resource==="documents") {
+          const result=await sql.query("INSERT INTO public.athlete_documents (registration_id,document_type_id,status,ignored) VALUES ($1::uuid,$2::uuid,$3,$4) ON CONFLICT (registration_id,document_type_id) DO UPDATE SET ignored=EXCLUDED.ignored RETURNING *",[body.registration_id,body.document_type_id,body.status||"pending",body.ignored===true]);
+          return json(result[0],201);
+        }
         const cols=keys.join(", ");
-        const placeholders=keys.map((_,i)=>`$${i+1}`).join(", ");
-        const result=await sql.query(`INSERT INTO public.${config.table} (${cols}) VALUES (${placeholders}) RETURNING *`,values);
+        const placeholders=keys.map((_,i)=>"$"+(i+1)).join(", ");
+        const result=await sql.query("INSERT INTO public."+config.table+" ("+cols+") VALUES ("+placeholders+") RETURNING *",values);
         return json(result[0],201);
       }
       if (!id) return json({error:"Identificador em falta."},400);
