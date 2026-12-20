@@ -13,6 +13,12 @@ export default function App() {
   const [error, setError] = useState("");
   const [session, setSession] = useState<UserSession>(null);
   const [checking, setChecking] = useState(true);
+  const [resetMode, setResetMode] = useState<"login" | "request" | "reset">(() => new URLSearchParams(window.location.search).has("token") ? "reset" : "login");
+  const [resetToken] = useState(() => new URLSearchParams(window.location.search).get("token") || "");
+  const [resetEmail, setResetEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetNotice, setResetNotice] = useState("");
 
   useEffect(() => {
     authClient.getSession()
@@ -46,7 +52,68 @@ export default function App() {
   }
 
   async function handleForgotPassword() {
-    setError("A recuperação de password será disponibilizada na próxima atualização. Contacta a administração se precisares de ajuda.");
+    setResetEmail(identifier.trim());
+    setResetNotice("");
+    setError("");
+    setResetMode("request");
+  }
+
+  async function handleRequestPasswordReset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setResetNotice("");
+    try {
+      const result = await authClient.requestPasswordReset({
+        email: resetEmail.trim(),
+        redirectTo: window.location.origin + "/",
+      });
+      if (result.error) {
+        setError(result.error.message || "Não foi possível enviar o email de recuperação.");
+      } else {
+        setResetNotice("Se existir uma conta associada a este email, receberás uma mensagem com as instruções para definir uma nova password.");
+      }
+    } catch {
+      setError("Não foi possível contactar o serviço de autenticação. Tenta novamente.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSetPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!resetToken) {
+      setError("O link de recuperação é inválido ou já expirou. Pede um novo email de recuperação.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setError("A password deve ter pelo menos 8 caracteres.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("As passwords não coincidem.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const result = await authClient.resetPassword({ newPassword, token: resetToken });
+      if (result.error) {
+        setError(result.error.message || "Não foi possível definir a password. Pede um novo link.");
+      } else {
+        window.history.replaceState({}, "", window.location.pathname);
+        setResetMode("login");
+        setIdentifier(resetEmail);
+        setPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        setResetNotice("Password definida com sucesso. Já podes iniciar sessão.");
+      }
+    } catch {
+      setError("Não foi possível validar o link. Pede um novo email de recuperação.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleSignOut() {
@@ -55,6 +122,45 @@ export default function App() {
   }
 
   if (checking) return <main className="loading-screen"><div className="loader"/><span>A verificar sessão...</span></main>;
+
+  if (resetMode !== "login") {
+    return <main className="login-shell">
+      <section className="brand-panel" aria-label="Powertogether">
+        <div className="brand-glow"/>
+        <div className="brand-content">
+          <div className="team-mark"><div className="lion-mark">P</div></div>
+          <div className="brand-copy"><p className="eyebrow">TEAM MANAGEMENT PORTAL</p><h1>POWER<br/><span>TOGETHER.</span></h1><p className="brand-description">Unidos pelo jogo.<br/>Movidos pela equipa.</p></div>
+          <div className="brand-footer"><span className="footer-line"/><span>EST. 2013&nbsp; · &nbsp;VILA NOVA DE GAIA</span></div>
+        </div>
+        <div className="court-lines" aria-hidden="true"><span/><span/><span/></div>
+      </section>
+      <section className="form-panel">
+        <div className="form-topline"><div className="mobile-logo"><span className="brand-monogram">P</span><span>POWERTOGETHER</span></div><span className="secure-label"><ShieldCheck size={15}/> ÁREA RESERVADA</span></div>
+        <div className="login-card">
+          <div className="welcome-icon"><LockKeyhole size={21}/></div>
+          <p className="section-kicker">SEGURANÇA DA CONTA</p>
+          <h2>{resetMode === "reset" ? "Definir password" : "Recuperar acesso"}</h2>
+          <p className="intro">{resetMode === "reset" ? "Escolhe uma nova password para acederes ao portal." : "Indica o email da tua conta. Enviaremos um link para definires uma nova password."}</p>
+          {resetMode === "request" ? <form onSubmit={handleRequestPasswordReset}>
+            <label htmlFor="reset-email">Email</label>
+            <div className="input-wrap"><Mail size={18}/><input id="reset-email" type="email" autoComplete="email" placeholder="O teu endereço de email" value={resetEmail} onChange={e=>{setResetEmail(e.target.value);setError("");}} required/></div>
+            {error && <div className="error-message" role="alert">{error}</div>}
+            {resetNotice && <div className="success-message" role="status">{resetNotice}</div>}
+            <button className="submit-button" type="submit" disabled={busy}>{busy ? "A enviar..." : "Enviar link"} <span>→</span></button>
+          </form> : <form onSubmit={handleSetPassword}>
+            <label htmlFor="new-password">Nova password</label>
+            <div className="input-wrap"><LockKeyhole size={18}/><input id="new-password" type="password" autoComplete="new-password" placeholder="Mínimo de 8 caracteres" value={newPassword} onChange={e=>setNewPassword(e.target.value)} required minLength={8}/></div>
+            <label htmlFor="confirm-password">Confirmar password</label>
+            <div className="input-wrap"><LockKeyhole size={18}/><input id="confirm-password" type="password" autoComplete="new-password" placeholder="Repete a nova password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required minLength={8}/></div>
+            {error && <div className="error-message" role="alert">{error}</div>}
+            <button className="submit-button" type="submit" disabled={busy}>{busy ? "A guardar..." : "Definir password"} <span>→</span></button>
+          </form>}
+          <button className="text-button" type="button" onClick={()=>{setResetMode("login");setError("");setResetNotice("");}}>Voltar ao início de sessão</button>
+        </div>
+        <footer className="form-footer"><span>© {new Date().getFullYear()} Powertogether</span><span>TEAM MANAGEMENT <b>·</b> v0.2.1</span></footer>
+      </section>
+    </main>;
+  }
 
   if (session?.user) {
     return <main className="portal-shell">
