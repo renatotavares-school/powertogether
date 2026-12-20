@@ -1,7 +1,9 @@
 import { neon } from "@neondatabase/serverless";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-interface Env { DATABASE_URL: string }
+interface Env { DATABASE_URL: string; AWS_ACCESS_KEY_ID?: string; AWS_SECRET_ACCESS_KEY?: string; AWS_ENDPOINT_URL_S3?: string; AWS_REGION?: string }
 interface Context { request: Request; env: Env }
 
 const authBase = "https://ep-patient-violet-bh2250ac.neonauth.c-10.eu-central-1.aws.neon.tech/powertogether/auth";
@@ -43,9 +45,31 @@ export const onRequest = async ({request,env}:Context) => {
   const resource=parts[2] as keyof typeof resources;
   const id=parts[3];
   const config=resources[resource];
-  if (!config) return json({error:"Recurso não encontrado."},404);
+  if (!config && !["document-upload-url","document-download"].includes(resource)) return json({error:"Recurso não encontrado."},404);
 
   try {
+    if (resource==="document-upload-url" && request.method==="POST") {
+      if (!env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY || !env.AWS_ENDPOINT_URL_S3 || !env.AWS_REGION) return json({error:"O armazenamento de documentos ainda não está configurado no Cloudflare."},503);
+      const body=await request.json() as {registration_id?:string;file_name?:string;content_type?:string};
+      if (!body.registration_id || !body.file_name || !body.content_type) return json({error:"Faltam dados do ficheiro."},400);
+      const allowed=["application/pdf","image/jpeg","image/png"];
+      if (!allowed.includes(body.content_type)) return json({error:"Formato não permitido. Utiliza PDF, JPG ou PNG."},400);
+      const safeName=body.file_name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);
+      const key=`athlete-documents/${body.registration_id}/${crypto.randomUUID()}-${safeName}`;
+      const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+      const command=new PutObjectCommand({Bucket:"powertogether-documents",Key:key,ContentType:body.content_type});
+      const upload_url=await getSignedUrl(s3,command,{expiresIn:300});
+      return json({upload_url,file_key:key,headers:{"Content-Type":body.content_type}});
+    }
+    if (resource==="document-download" && request.method==="GET") {
+      if (!env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY || !env.AWS_ENDPOINT_URL_S3 || !env.AWS_REGION) return json({error:"O armazenamento de documentos ainda não está configurado no Cloudflare."},503);
+      if (!id) return json({error:"Identificador em falta."},400);
+      const docs=await sql.query("SELECT file_key FROM public.athlete_documents WHERE id=$1::uuid",[id]);
+      if (!docs.length || !docs[0].file_key) return json({error:"Ficheiro não encontrado."},404);
+      const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+      const download_url=await getSignedUrl(s3,new GetObjectCommand({Bucket:"powertogether-documents",Key:String(docs[0].file_key)}),{expiresIn:300});
+      return Response.redirect(download_url,302);
+    }
     if (request.method==="GET") {
       let result: unknown[];
       if (resource==="athletes") {
