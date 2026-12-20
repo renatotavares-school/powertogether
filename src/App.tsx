@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, LogOut, Users, CalendarDays, Trophy } from "lucide-react";
 import { authClient } from "./lib/auth";
 
-type UserSession = { user?: { id: string; name?: string; email?: string } } | null;
+type UserSession = { session?: { id: string }; user?: { id: string; name?: string; email?: string } } | null;
 
 export default function App() {
   const [identifier, setIdentifier] = useState("");
@@ -46,7 +46,7 @@ export default function App() {
   }
 
   async function handleForgotPassword() {
-    setError("Para recuperar a password, contacta a administração. O envio de emails de recuperação será configurado na próxima etapa.");
+    setError("A recuperação de password será disponibilizada na próxima atualização. Contacta a administração se precisares de ajuda.");
   }
 
   async function handleSignOut() {
