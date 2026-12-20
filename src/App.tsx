@@ -80,7 +80,50 @@ export default function App() {
     }
   }
 
-  async function handleRegister(event:FormEvent<HTMLFormElement>) {\n    event.preventDefault(); setBusy(true); setError(""); setResetNotice("");\n    try {\n      const created=await authClient.signUp.email({email:identifier.trim(),password,name:identifier.trim()});\n      if(created.error){setError(created.error.message||"Não foi possível criar a conta.");return;}\n      const current=await authClient.getSession();\n      const active=current.data as UserSession; setSession(active);\n      const accessToken=active?.session?.access_token||active?.session?.token||"";\n      if(!accessToken){setResetNotice("Conta criada. Confirma o email, inicia sessão e submete o pedido de acesso com o teu telemóvel.");setRegisterMode(false);return;}\n      const response=await fetch("/api/access-request",{method:"POST",headers:{"Authorization":`Bearer ${accessToken}`,"Content-Type":"application/json"},body:JSON.stringify({email:identifier.trim(),phone:registerPhone})});\n      const data=await response.json(); if(!response.ok)throw new Error(data.error||"Não foi possível submeter o pedido.");\n      setProfile({role:"pending",status:"pending"}); setPassword("");\n    } catch(e){setError(e instanceof Error?e.message:"Não foi possível criar a conta.");} finally{setBusy(false);}\n  }\n\n  async function handleForgotPassword() {
+  async function handleRegister(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setResetNotice("");
+    try {
+      const created = await authClient.signUp.email({
+        email: identifier.trim(),
+        password,
+        name: identifier.trim(),
+      });
+      if (created.error) {
+        setError(created.error.message || "Não foi possível criar a conta.");
+        return;
+      }
+      const current = await authClient.getSession();
+      const active = current.data as UserSession;
+      setSession(active);
+      const accessToken = active?.session?.access_token || active?.session?.token || "";
+      if (!accessToken) {
+        setResetNotice("Conta criada. Confirma o email, inicia sessão e submete o pedido de acesso com o teu telemóvel.");
+        setRegisterMode(false);
+        return;
+      }
+      const response = await fetch("/api/access-request", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email: identifier.trim(), phone: registerPhone }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível submeter o pedido.");
+      setProfile({ role: "pending", status: "pending" });
+      setPassword("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não foi possível criar a conta.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleForgotPassword() {
     setResetEmail(identifier.trim());
     setResetNotice("");
     setError("");
