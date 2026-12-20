@@ -95,7 +95,7 @@ export const onRequest = async ({request,env}:Context) => {
       const values=keys.map(key=>body[key]===""?null:body[key]);
       if (request.method==="POST") {
         if (resource==="documents") {
-          const result=await sql.query("INSERT INTO public.athlete_documents (registration_id,document_type_id,status,ignored) VALUES ($1::uuid,$2::uuid,$3,$4) ON CONFLICT (registration_id,document_type_id) DO UPDATE SET ignored=EXCLUDED.ignored RETURNING *",[body.registration_id,body.document_type_id,body.status||"pending",body.ignored===true]);
+          const result=await sql.query("INSERT INTO public.athlete_documents (registration_id,document_type_id,status,ignored,file_key,file_name,submitted_at,validated_at,expiry_date,notes) VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (registration_id,document_type_id) DO UPDATE SET status=EXCLUDED.status, ignored=EXCLUDED.ignored, file_key=COALESCE(EXCLUDED.file_key,athlete_documents.file_key), file_name=COALESCE(EXCLUDED.file_name,athlete_documents.file_name), submitted_at=COALESCE(EXCLUDED.submitted_at,athlete_documents.submitted_at), validated_at=COALESCE(EXCLUDED.validated_at,athlete_documents.validated_at), expiry_date=COALESCE(EXCLUDED.expiry_date,athlete_documents.expiry_date), notes=COALESCE(EXCLUDED.notes,athlete_documents.notes), updated_at=now() RETURNING *",[body.registration_id,body.document_type_id,body.status||"pending",body.ignored===true,body.file_key||null,body.file_name||null,body.submitted_at||null,body.validated_at||null,body.expiry_date||null,body.notes||null]);
           return json(result[0],201);
         }
         const cols=keys.join(", ");
