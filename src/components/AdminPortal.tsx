@@ -48,7 +48,7 @@ const baseFields: Record<ModuleKey, Field[]> = {
   documents: [
     {key:"registration_id",label:"Inscrição / atleta",type:"select",required:true},{key:"document_type_id",label:"Tipo de documento",type:"select",required:true},
     {key:"status",label:"Estado",type:"select",options:[{value:"pending",label:"Por entregar"},{value:"submitted",label:"Entregue"},{value:"validated",label:"Validado"},{value:"rejected",label:"Rejeitado"}]},
-    {key:"expiry_date",label:"Data de validade",type:"date"},{key:"file_name",label:"Nome do ficheiro"},{key:"notes",label:"Observações",type:"textarea"},
+    {key:"expiry_date",label:"Data de validade",type:"date"},{key:"file_name",label:"Nome do ficheiro"},{key:"upload_file",label:"Carregar ficheiro (PDF, JPG ou PNG)",type:"file"},{key:"notes",label:"Observações",type:"textarea"},
   ],
   staff: [
     {key:"first_name",label:"Nome próprio",required:true},{key:"last_name",label:"Apelido",required:true},{key:"role_title",label:"Função",type:"select",required:true,options:[{value:"Treinador",label:"Treinador"},{value:"Diretor Desportivo",label:"Diretor Desportivo"}]},
@@ -68,7 +68,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
   const [seasonGroups,setSeasonGroups]=useState<Row[]>([]); const [staff,setStaff]=useState<Row[]>([]); const [documentTypes,setDocumentTypes]=useState<Row[]>([]);
   const [loading,setLoading]=useState(true); const [saving,setSaving]=useState(false);
   const [error,setError]=useState(""); const [query,setQuery]=useState("");
-  const [editing,setEditing]=useState<Row|null>(null); const [form,setForm]=useState<Record<string,string>>({});
+  const [editing,setEditing]=useState<Row|null>(null); const [form,setForm]=useState<Record<string,string>>({}); const [selectedFile,setSelectedFile]=useState<File|null>(null);
   const current=modules.find(m=>m.key===active)!; const fields=baseFields[active];
   const headers=useMemo(()=>fields.filter(f=>!["notes","guardian_email","guardian_phone","min_birth_year","max_birth_year"].includes(f.key)).slice(0,6),[fields]);
   async function request(resource:string,method="GET",body?:unknown,id?:string) {
@@ -84,11 +84,11 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
     } catch(e){setError(e instanceof Error?e.message:"Erro ao carregar dados.");} finally{setLoading(false);}
   }
   useEffect(()=>{void loadAll();},[active,token]);
-  function openCreate(){setEditing(null);const initial:Record<string,string>={};fields.forEach(f=>{initial[f.key]=f.key==="status"?(active==="seasons"?"planned":"active"):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?"false":"";});setForm(initial);setError("");}
-  function openEdit(row:Row){setEditing(row);const values:Record<string,string>={};fields.forEach(f=>{const v=row[f.key];values[f.key]=v==null?"":f.type==="date"?String(v).slice(0,10):String(v);});setForm(values);setError("");}
+  function openCreate(){setEditing(null);setSelectedFile(null);const initial:Record<string,string>={};fields.forEach(f=>{initial[f.key]=f.key==="status"?(active==="seasons"?"planned":"active"):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?"false":"";});setForm(initial);setError("");}
+  function openEdit(row:Row){setEditing(row);setSelectedFile(null);const values:Record<string,string>={};fields.forEach(f=>{const v=row[f.key];values[f.key]=v==null?"":f.type==="date"?String(v).slice(0,10):String(v);});setForm(values);setError("");}
   async function save(event:FormEvent){event.preventDefault();setSaving(true);setError("");const payload:Record<string,unknown>={};
-    fields.forEach(f=>{const v=form[f.key]??"";payload[f.key]=f.type==="number"?(v===""?null:Number(v)):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?(v==="true"):(v===""?null:v);});
-    try{await request(active,editing?"PUT":"POST",payload,editing?.id);setForm({});setEditing(null);await loadAll();}
+    fields.forEach(f=>{if(f.type==="file")return;const v=form[f.key]??"";payload[f.key]=f.type==="number"?(v===""?null:Number(v)):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?(v==="true"):(v===""?null:v);});
+    try{if(active==="documents"&&selectedFile){if(selectedFile.size>10*1024*1024)throw new Error("O ficheiro não pode exceder 10 MB.");const signed=await request("document-upload-url","POST",{registration_id:form.registration_id,file_name:selectedFile.name,content_type:selectedFile.type});const upload=await fetch(signed.upload_url,{method:"PUT",headers:signed.headers,body:selectedFile});if(!upload.ok)throw new Error("Não foi possível carregar o ficheiro.");payload.file_key=signed.file_key;payload.file_name=selectedFile.name;payload.submitted_at=new Date().toISOString();if(!form.status)payload.status="submitted";}await request(active,editing?"PUT":"POST",payload,editing?.id);setForm({});setEditing(null);setSelectedFile(null);await loadAll();}
     catch(e){setError(e instanceof Error?e.message:"Erro ao guardar.");}finally{setSaving(false);}
   }
   async function remove(row:Row){const label=String(row.name||row.athlete_name||row.age_group_name||[row.first_name,row.last_name].filter(Boolean).join(" "));
@@ -126,12 +126,12 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
       {error&&<div className="admin-error" role="alert">{error}</div>}<div className="admin-table-wrap">
         {loading?<div className="admin-empty">A carregar...</div>:filtered.length===0?<div className="admin-empty">Ainda não existem registos. Utiliza “Novo registo” para começar.</div>:
         <table className="admin-table"><thead><tr>{headers.map(f=><th key={f.key}>{f.label}</th>)}<th className="actions-heading">Ações</th></tr></thead><tbody>
-          {filtered.map(row=><tr key={row.id}>{headers.map(f=><td key={f.key}>{labelFor(f,row[f.key],row)}</td>)}<td className="admin-row-actions"><button title="Editar" onClick={()=>openEdit(row)}><Pencil size={16}/></button><button title="Eliminar" onClick={()=>void remove(row)}><Trash2 size={16}/></button></td></tr>)}
+          {filtered.map(row=><tr key={row.id}>{headers.map(f=><td key={f.key}>{active==="documents"&&f.key==="file_name"&&row.file_key?<a href={`/api/admin/document-download/${row.id}`} target="_blank" rel="noreferrer">{displayValue(row.file_name)}</a>:labelFor(f,row[f.key],row)}</td>)}<td className="admin-row-actions"><button title="Editar" onClick={()=>openEdit(row)}><Pencil size={16}/></button><button title="Eliminar" onClick={()=>void remove(row)}><Trash2 size={16}/></button></td></tr>)}
         </tbody></table>}</div><footer className="portal-footer">© {new Date().getFullYear()} Powertogether · Administração</footer></section></div>
     {Object.keys(form).length>0&&<div className="admin-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setForm({});}}><form className="admin-modal" onSubmit={save}>
       <div className="admin-modal-heading"><div><p className="section-kicker">{editing?"EDITAR":"NOVO REGISTO"}</p><h2>{editing?"Editar":"Criar"} {current.singular.toLocaleLowerCase("pt-PT")}</h2></div><button type="button" className="modal-close" onClick={()=>setForm({})}><X size={19}/></button></div>
       <div className="admin-form-grid">{fields.map(field=>{const opts=optionsFor(field);return <label key={field.key} className={field.type==="textarea"?"admin-field full":"admin-field"}><span>{field.label}{field.required?" *":""}</span>
-        {field.type==="textarea"?<textarea value={form[field.key]||""} onChange={e=>setForm(p=>({...p,[field.key]:e.target.value}))}/>:
+        {field.type==="file"?<input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={e=>setSelectedFile(e.target.files?.[0]||null)}/>:field.type==="textarea"?<textarea value={form[field.key]||""} onChange={e=>setForm(p=>({...p,[field.key]:e.target.value}))}/> :
         field.type==="select"?<select required={field.required} value={form[field.key]||""} onChange={e=>setForm(p=>({...p,[field.key]:e.target.value,...(field.key==="season_id"&&active==="registrations"?{age_group_id:""}:{})}))}><option value="">Selecionar...</option>{opts?.filter(o=>o.value!=="").map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:
         <input required={field.required} type={field.type||"text"} placeholder={field.placeholder} value={form[field.key]||""} onChange={e=>setForm(p=>({...p,[field.key]:e.target.value}))}/>}</label>;})}</div>
       {active==="registrations"&&<p className="admin-hint">O escalão apresentado depende dos escalões associados à época selecionada. Só é permitida uma inscrição por atleta em cada época.</p>}
