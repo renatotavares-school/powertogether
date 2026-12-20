@@ -48,6 +48,7 @@ export default function App() {
         setProfile(data);
         if (data.role === "admin" && data.hasAthlete) setActiveArea(null);
         else if (data.role === "admin") setActiveArea("admin");
+        else if (data.role === "sports_director" || data.role === "director_general") setActiveArea(null);
         else if (data.hasAthlete) setActiveArea("athlete");
         else setActiveArea(null);
       })
