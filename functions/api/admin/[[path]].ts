@@ -91,7 +91,8 @@ export const onRequest = async ({request,env}:Context) => {
         if(body.action==="payment") {
           const methods=["cash","bank_transfer","mbway","other"];
           if(!body.athlete_id||!Number.isFinite(body.amount)||Number(body.amount)<=0||!body.method||!methods.includes(body.method))return json({error:"Indica atleta, valor positivo e método de pagamento válido."},400);
-          const allocations=Array.isArray(body.allocations)?body.allocations:[];
+          let allocations=Array.isArray(body.allocations)?body.allocations:[];
+          if(!allocations.length){const open=await sql.query("SELECT fc.id,fc.amount-COALESCE(SUM(pa.amount),0)::numeric AS balance FROM public.financial_charges fc JOIN public.athlete_registrations r ON r.id=fc.registration_id LEFT JOIN public.payment_allocations pa ON pa.charge_id=fc.id WHERE r.athlete_id=$1::uuid AND fc.status NOT IN ('paid','waived','cancelled') GROUP BY fc.id ORDER BY fc.due_date NULLS FIRST,fc.created_at,fc.id",[body.athlete_id]);let remaining=Number(body.amount);for(const charge of open){const part=Math.min(remaining,Number(charge.balance));if(part>0){allocations.push({charge_id:String(charge.id),amount:part});remaining-=part;}if(remaining<=0.0001)break;}}
           if(allocations.reduce((n,x)=>n+Number(x.amount||0),0)>Number(body.amount)+0.001)return json({error:"O valor distribuído não pode exceder o pagamento."},400);
           const payment=await sql.query("INSERT INTO public.payments(athlete_id,paid_at,amount,method,reference,notes) VALUES($1::uuid,COALESCE($2::date,CURRENT_DATE),$3,$4,$5,$6) RETURNING *",[body.athlete_id,body.paid_at||null,body.amount,body.method,body.reference||null,body.notes||null]);
           for(const item of allocations) {
