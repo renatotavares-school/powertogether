@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, LogOut, Users, CalendarDays, Trophy } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
 import { authClient } from "./lib/auth";
 import AdminPortal from "./components/AdminPortal";
 
