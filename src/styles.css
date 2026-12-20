@@ -187,3 +187,8 @@
 .finance-account-table .admin-row-actions{text-align:left;padding-left:17px;padding-right:24px}
 .finance-account-table .finance-athlete-name{font-size:13px;font-weight:650;color:#263d56}
 @media(max-width:720px){.finance-list-heading .finance-search{margin-left:0;width:100%}}
+
+
+.finance-delete-charge{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:0;border-radius:6px;background:transparent;color:#c3423a;cursor:pointer}
+.finance-delete-charge:hover:not(:disabled){background:#fff0ef}
+.finance-delete-charge:disabled{opacity:.45;cursor:default}
