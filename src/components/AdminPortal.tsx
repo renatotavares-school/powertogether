@@ -84,7 +84,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
     } catch(e){setError(e instanceof Error?e.message:"Erro ao carregar dados.");} finally{setLoading(false);}
   }
   useEffect(()=>{void loadAll();},[active,token]);
-  function openCreate(){setEditing(null);setSelectedFile(null);const initial:Record<string,string>={};fields.forEach(f=>{initial[f.key]=f.key==="status"?(active==="seasons"?"planned":"active"):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?"false":"";});setForm(initial);setError("");}
+  function openCreate(){setEditing(null);setSelectedFile(null);const initial:Record<string,string>={};fields.forEach(f=>{initial[f.key]=f.key==="status"?(active==="seasons"?"planned":active==="documents"?"pending":"active"):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?"false":"";});setForm(initial);setError("");}
   function openEdit(row:Row){setEditing(row);setSelectedFile(null);const values:Record<string,string>={};fields.forEach(f=>{const v=row[f.key];values[f.key]=v==null?"":f.type==="date"?String(v).slice(0,10):String(v);});setForm(values);setError("");}
   async function save(event:FormEvent){event.preventDefault();setSaving(true);setError("");const payload:Record<string,unknown>={};
     fields.forEach(f=>{if(f.type==="file")return;const v=form[f.key]??"";payload[f.key]=f.type==="number"?(v===""?null:Number(v)):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?(v==="true"):(v===""?null:v);});
