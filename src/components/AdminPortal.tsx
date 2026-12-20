@@ -107,7 +107,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
     if(field.key==="athlete_id")return [{value:"",label:"Selecionar atleta..."},...athletes.map(x=>({value:x.id,label:`${x.first_name} ${x.last_name}`}))];
     if(field.key==="registration_id")return [{value:"",label:"Selecionar inscrição..."},...registrationsForOptions.map(x=>({value:x.id,label:`${x.athlete_name} · ${x.season_name} · ${x.age_group_name}`}))];
     if(field.key==="document_type_id")return [{value:"",label:"Selecionar documento..."},...documentTypes.filter(x=>x.active!==false).map(x=>({value:x.id,label:String(x.name)}))];
-    if(["head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id"].includes(field.key))return [{value:"",label:"Não atribuído"},...staff.filter(x=>x.status==="active").map(x=>({value:x.id,label:`${x.first_name} ${x.last_name} · ${x.role_title}`}))];
+    if(["head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id"].includes(field.key)){const expectedRole=["head_coach_id","assistant_coach_id"].includes(field.key)?"Treinador":"Diretor Desportivo";return [{value:"",label:"Não atribuído"},...staff.filter(x=>x.status==="active"&&x.role_title===expectedRole).map(x=>({value:x.id,label:`${x.first_name} ${x.last_name}`}))];}
     return field.options;
   }
   return <main className="admin-shell">
