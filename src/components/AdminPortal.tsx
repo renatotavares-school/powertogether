@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { CalendarDays, Users, UserRound, ClipboardList, Plus, Search, Pencil, Trash2, X, LogOut, Layers, ClipboardCheck } from "lucide-react";
+import { CalendarDays, Users, UserRound, ClipboardList, Plus, Search, Pencil, Trash2, X, LogOut, Layers, ClipboardCheck, FileCheck } from "lucide-react";
 
 type Row = Record<string, unknown> & { id: string };
 type Props = { token: string; userName: string; userEmail?: string; onSignOut: () => void };
@@ -10,6 +10,7 @@ const modules = [
   { key: "season-age-groups", label: "Escalões por época", singular: "Associação", icon: Layers, description: "Define os escalões disponíveis em cada época." },
   { key: "athletes", label: "Atletas", singular: "Atleta", icon: UserRound, description: "Fichas individuais dos atletas, sem dados de época ou escalão." },
   { key: "registrations", label: "Inscrições", singular: "Inscrição", icon: ClipboardCheck, description: "Associa cada atleta a um escalão numa época." },
+  { key: "documents", label: "Documentação", singular: "Documento", icon: FileCheck, description: "Controla a entrega e validação dos documentos dos atletas." },
   { key: "staff", label: "Staff", singular: "Elemento do staff", icon: ClipboardList, description: "Treinadores, dirigentes e equipa de apoio." },
 ] as const;
 type ModuleKey = typeof modules[number]["key"];
@@ -44,6 +45,11 @@ const baseFields: Record<ModuleKey, Field[]> = {
     {key:"monthly_exempt",label:"Isento de mensalidades?",type:"select",options:[{value:"true",label:"Sim"},{value:"false",label:"Não"}]},
     {key:"exemption_reason",label:"Motivo da isenção",type:"textarea"},{key:"notes",label:"Observações",type:"textarea"},
   ],
+  documents: [
+    {key:"registration_id",label:"Inscrição / atleta",type:"select",required:true},{key:"document_type_id",label:"Tipo de documento",type:"select",required:true},
+    {key:"status",label:"Estado",type:"select",options:[{value:"pending",label:"Por entregar"},{value:"submitted",label:"Entregue"},{value:"validated",label:"Validado"},{value:"rejected",label:"Rejeitado"}]},
+    {key:"expiry_date",label:"Data de validade",type:"date"},{key:"file_name",label:"Nome do ficheiro"},{key:"notes",label:"Observações",type:"textarea"},
+  ],
   staff: [
     {key:"first_name",label:"Nome próprio",required:true},{key:"last_name",label:"Apelido",required:true},{key:"role_title",label:"Função",type:"select",required:true,options:[{value:"Treinador",label:"Treinador"},{value:"Diretor Desportivo",label:"Diretor Desportivo"}]},
     {key:"email",label:"Email",type:"email"},{key:"phone",label:"Telemóvel"},
@@ -58,8 +64,8 @@ function displayValue(value: unknown) {
 export default function AdminPortal({ token, userName, userEmail, onSignOut }: Props) {
   const [active,setActive]=useState<ModuleKey>("seasons");
   const [rows,setRows]=useState<Row[]>([]); const [seasons,setSeasons]=useState<Row[]>([]);
-  const [groups,setGroups]=useState<Row[]>([]); const [athletes,setAthletes]=useState<Row[]>([]);
-  const [seasonGroups,setSeasonGroups]=useState<Row[]>([]); const [staff,setStaff]=useState<Row[]>([]);
+  const [groups,setGroups]=useState<Row[]>([]); const [athletes,setAthletes]=useState<Row[]>([]); const [registrationsForOptions,setRegistrationsForOptions]=useState<Row[]>([]);
+  const [seasonGroups,setSeasonGroups]=useState<Row[]>([]); const [staff,setStaff]=useState<Row[]>([]); const [documentTypes,setDocumentTypes]=useState<Row[]>([]);
   const [loading,setLoading]=useState(true); const [saving,setSaving]=useState(false);
   const [error,setError]=useState(""); const [query,setQuery]=useState("");
   const [editing,setEditing]=useState<Row|null>(null); const [form,setForm]=useState<Record<string,string>>({});
@@ -73,8 +79,8 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
   async function loadAll() {
     setLoading(true);setError("");
     try {
-      const [list,s,g,a,sg,st]=await Promise.all([request(active),request("seasons"),request("age-groups"),request("athletes"),request("season-age-groups"),request("staff")]);
-      setRows(list);setSeasons(s);setGroups(g);setAthletes(a);setSeasonGroups(sg);setStaff(st);
+      const [list,s,g,a,sg,st,dt,regs]=await Promise.all([request(active),request("seasons"),request("age-groups"),request("athletes"),request("season-age-groups"),request("staff"),request("document-types"),request("registrations")]);
+      setRows(list);setSeasons(s);setGroups(g);setAthletes(a);setSeasonGroups(sg);setStaff(st);setDocumentTypes(dt);setRegistrationsForOptions(regs);
     } catch(e){setError(e instanceof Error?e.message:"Erro ao carregar dados.");} finally{setLoading(false);}
   }
   useEffect(()=>{void loadAll();},[active,token]);
@@ -92,8 +98,10 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
   const filtered=rows.filter(row=>JSON.stringify(row).toLocaleLowerCase("pt-PT").includes(query.toLocaleLowerCase("pt-PT")));
   const labelFor=(field:Field,value:unknown,row:Row)=>{
     const special:Record<string,unknown>={"season_id":row.season_name,"age_group_id":row.age_group_name,"athlete_id":row.athlete_name,"head_coach_id":row.head_coach_name,"assistant_coach_id":row.assistant_coach_name,"sports_director_id":row.sports_director_name,"deputy_sports_director_id":row.deputy_sports_director_name};
+    if(field.key==="registration_id")return displayValue(row.athlete_name?`${row.athlete_name} · ${row.season_name}`:value);
+    if(field.key==="document_type_id")return displayValue(row.document_type_name||value);
     if(field.key in special)return displayValue(special[field.key]);
-    if(field.key==="status")return value==="active"?"Ativo":value==="inactive"?"Inativo":value==="planned"?"Planeada":value==="closed"?"Encerrada":displayValue(value);
+    if(field.key==="status")return value==="active"?"Ativo":value==="inactive"?"Inativo":value==="planned"?"Planeada":value==="closed"?"Encerrada":value==="pending"?"Por entregar":value==="submitted"?"Entregue":value==="validated"?"Validado":value==="rejected"?"Rejeitado":displayValue(value);
     return displayValue(value);
   };
   function optionsFor(field:Field){
@@ -103,6 +111,8 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
       return [{value:"",label:"Selecionar escalão..."},...groups.filter(x=>available.includes(x.id)).map(x=>({value:x.id,label:String(x.name)}))];
     }
     if(field.key==="athlete_id")return [{value:"",label:"Selecionar atleta..."},...athletes.map(x=>({value:x.id,label:`${x.first_name} ${x.last_name}`}))];
+    if(field.key==="registration_id")return [{value:"",label:"Selecionar inscrição..."},...registrationsForOptions.map(x=>({value:x.id,label:`${x.athlete_name} · ${x.season_name} · ${x.age_group_name}`}))];
+    if(field.key==="document_type_id")return [{value:"",label:"Selecionar documento..."},...documentTypes.filter(x=>x.active!==false).map(x=>({value:x.id,label:String(x.name)}))];
     if(["head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id"].includes(field.key))return [{value:"",label:"Não atribuído"},...staff.filter(x=>x.status==="active").map(x=>({value:x.id,label:`${x.first_name} ${x.last_name} · ${x.role_title}`}))];
     return field.options;
   }
