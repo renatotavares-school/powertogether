@@ -23,7 +23,9 @@ const baseFields: Record<ModuleKey, Field[]> = {
     {key:"name",label:"Designação",required:true,placeholder:"Sub-18"},{key:"min_birth_year",label:"Ano de nascimento mais antigo",type:"number"},
     {key:"max_birth_year",label:"Ano de nascimento mais recente",type:"number"},{key:"description",label:"Descrição",type:"textarea"},
   ],
-  "season-age-groups": [{key:"season_id",label:"Época",type:"select",required:true},{key:"age_group_id",label:"Escalão",type:"select",required:true},\n    {key:"head_coach_id",label:"Treinador principal",type:"select"},{key:"assistant_coach_id",label:"Treinador adjunto",type:"select"},\n    {key:"sports_director_id",label:"Diretor desportivo",type:"select"},{key:"deputy_sports_director_id",label:"Sub-diretor desportivo",type:"select"}],
+  "season-age-groups": [{key:"season_id",label:"Época",type:"select",required:true},{key:"age_group_id",label:"Escalão",type:"select",required:true},
+    {key:"head_coach_id",label:"Treinador principal",type:"select"},{key:"assistant_coach_id",label:"Treinador adjunto",type:"select"},
+    {key:"sports_director_id",label:"Diretor desportivo",type:"select"},{key:"deputy_sports_director_id",label:"Sub-diretor desportivo",type:"select"}],
   athletes: [
     {key:"first_name",label:"Nome próprio",required:true},{key:"last_name",label:"Apelido",required:true},{key:"birth_date",label:"Data de nascimento",type:"date"},
     {key:"gender",label:"Género",type:"select",options:[{value:"F",label:"Feminino"},{value:"M",label:"Masculino"},{value:"Other",label:"Outro"}]},
@@ -65,8 +67,8 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
   async function loadAll() {
     setLoading(true);setError("");
     try {
-      const [list,s,g,a,sg]=await Promise.all([request(active),request("seasons"),request("age-groups"),request("athletes"),request("season-age-groups")]);
-      setRows(list);setSeasons(s);setGroups(g);setAthletes(a);setSeasonGroups(sg);
+      const [list,s,g,a,sg,st]=await Promise.all([request(active),request("seasons"),request("age-groups"),request("athletes"),request("season-age-groups"),request("staff")]);
+      setRows(list);setSeasons(s);setGroups(g);setAthletes(a);setSeasonGroups(sg);setStaff(st);
     } catch(e){setError(e instanceof Error?e.message:"Erro ao carregar dados.");} finally{setLoading(false);}
   }
   useEffect(()=>{void loadAll();},[active,token]);
@@ -94,7 +96,8 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
       const available=active==="registrations"&&form.season_id?seasonGroups.filter(x=>x.season_id===form.season_id).map(x=>x.age_group_id):groups.map(x=>x.id);
       return [{value:"",label:"Selecionar escalão..."},...groups.filter(x=>available.includes(x.id)).map(x=>({value:x.id,label:String(x.name)}))];
     }
-    if(field.key==="athlete_id")return [{value:"",label:"Selecionar atleta..."},...athletes.map(x=>({value:x.id,label:`${x.first_name} ${x.last_name}`}))];\n    if(["head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id"].includes(field.key))return [{value:"",label:"Não atribuído"},...staff.filter(x=>x.status==="active").map(x=>({value:x.id,label:`${x.first_name} ${x.last_name} · ${x.role_title}`}))];
+    if(field.key==="athlete_id")return [{value:"",label:"Selecionar atleta..."},...athletes.map(x=>({value:x.id,label:`${x.first_name} ${x.last_name}`}))];
+    if(["head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id"].includes(field.key))return [{value:"",label:"Não atribuído"},...staff.filter(x=>x.status==="active").map(x=>({value:x.id,label:`${x.first_name} ${x.last_name} · ${x.role_title}`}))];
     return field.options;
   }
   return <main className="admin-shell">
