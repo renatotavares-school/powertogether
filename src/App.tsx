@@ -265,7 +265,7 @@ export default function App() {
         <div className="welcome-icon"><LockKeyhole size={21}/></div>
         <p className="section-kicker">BEM-VINDO DE VOLTA</p><h2>Iniciar sessão</h2>
         <p className="intro">Introduz as tuas credenciais para acederes ao portal da equipa.</p>
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={registerMode ? handleRegister : handleSubmit}>
           <label htmlFor="identifier">Email</label>
           <div className="input-wrap"><Mail size={18}/><input id="identifier" type="email" autoComplete="username" placeholder="O teu endereço de email" value={identifier} onChange={e=>{setIdentifier(e.target.value);setError("");}} required/></div>
           {registerMode&&<><label htmlFor="register-phone">Telemóvel</label><div className="input-wrap"><input id="register-phone" type="tel" autoComplete="tel" placeholder="O telemóvel registado no clube" value={registerPhone} onChange={e=>setRegisterPhone(e.target.value)} required/></div></>}<div className="password-label"><label htmlFor="password">Password</label>{!registerMode&&<button className="text-button" type="button" onClick={handleForgotPassword}>Esqueceste-te da password?</button>}</div>
@@ -275,7 +275,7 @@ export default function App() {
           <button className="submit-button" type="submit" disabled={busy}>{busy?(registerMode?"A criar conta...":"A entrar..."):(registerMode?"Criar conta":"Entrar")} <span>→</span></button>
         </form>
         <div className="login-divider"><span/><small>ACESSO EXCLUSIVO A MEMBROS</small><span/></div>
-        <p className="help-text">Precisas de ajuda? Contacta a administração da equipa.</p>
+        <p className="help-text">{registerMode ? "Já tens conta?" : "Ainda não tens conta?"} <button className="text-button" type="button" onClick={()=>{setRegisterMode(!registerMode);setError("");setResetNotice("");}}> {registerMode ? "Iniciar sessão" : "Criar conta"}</button></p><p className="help-text">Precisas de ajuda? Contacta a administração da equipa.</p>
       </div>
       <footer className="form-footer"><span>© {new Date().getFullYear()} Powertogether</span><span>TEAM MANAGEMENT <b>·</b> v0.2.0</span></footer>
     </section>
