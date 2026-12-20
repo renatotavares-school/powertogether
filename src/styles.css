@@ -173,3 +173,15 @@
 .finance-modal>.admin-field{display:flex;flex-direction:column;gap:7px;margin:12px 0}
 .finance-modal>.admin-field input,.finance-modal>.admin-field select{width:100%}
 @media(max-width:720px){.finance-heading-actions,.finance-scope-row,.finance-list-heading{align-items:stretch;flex-direction:column}.finance-scope-row select,.finance-list-heading .admin-search{min-width:0;width:100%}.finance-detail-summary{flex-direction:column}.finance-modal{padding:18px}}
+
+
+/* Finance account list refinements */
+.finance-list-heading{align-items:center}
+.finance-list-heading .finance-search{margin-left:auto;display:flex;align-items:center;gap:9px}
+.finance-search-clear{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;padding:0;border:0;border-radius:5px;background:transparent;color:#8291a4;cursor:pointer}
+.finance-search-clear:hover{background:#edf2f7;color:#344054}
+.finance-account-table th:first-child,.finance-account-table td:first-child{width:62%}
+.finance-account-table .actions-heading{text-align:left;padding-left:28px}
+.finance-account-table .admin-row-actions{text-align:left;padding-left:28px;padding-right:24px}
+.finance-account-table .finance-athlete-name{font-size:13px;font-weight:650;color:#263d56}
+@media(max-width:720px){.finance-list-heading .finance-search{margin-left:0;width:100%}}
