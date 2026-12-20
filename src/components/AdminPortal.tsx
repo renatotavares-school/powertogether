@@ -40,7 +40,7 @@ const baseFields: Record<ModuleKey, Field[]> = {
   ],
   staff: [
     {key:"first_name",label:"Nome próprio",required:true},{key:"last_name",label:"Apelido",required:true},{key:"role_title",label:"Função",type:"select",required:true,options:[{value:"Treinador",label:"Treinador"},{value:"Diretor Desportivo",label:"Diretor Desportivo"}]},
-    {key:"email",label:"Email",type:"email"},{key:"phone",label:"Telemóvel"},{key:"season_id",label:"Época",type:"select"},
+    {key:"email",label:"Email",type:"email"},{key:"phone",label:"Telemóvel"},
     {key:"status",label:"Estado",type:"select",options:[{value:"active",label:"Ativo"},{value:"inactive",label:"Inativo"}]},{key:"notes",label:"Observações",type:"textarea"},
   ],
 };
