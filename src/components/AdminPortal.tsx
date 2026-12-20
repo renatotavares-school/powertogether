@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { CalendarDays, Users, UserRound, ClipboardList, Plus, Search, Pencil, Trash2, X, LogOut, LayoutDashboard } from "lucide-react";
+import { CalendarDays, Users, UserRound, ClipboardList, Plus, Search, Pencil, Trash2, X, LogOut } from "lucide-react";
 
 type Row = Record<string, unknown> & { id: string };
 type Props = { token: string; userName: string; userEmail?: string; onSignOut: () => void };
@@ -113,7 +113,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
     });
     try {
       await request(active, editing ? "PUT" : "POST", payload, editing?.id);
-      setEditing(null); await loadAll();
+      setEditing(null); setForm({}); await loadAll();
     } catch(e) { setError(e instanceof Error ? e.message : "Erro ao guardar."); }
     finally { setSaving(false); }
   }
@@ -141,7 +141,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
     <div className="admin-layout">
       <aside className="admin-sidebar">
         <p className="admin-nav-caption">GESTÃO</p>
-        {modules.map(item => { const Icon=item.icon; return <button key={item.key} className={active===item.key?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive(item.key);setQuery("");setEditing(null);}}><Icon size={18}/><span>{item.label}</span></button>; })}
+        {modules.map(item => { const Icon=item.icon; return <button key={item.key} className={active===item.key?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive(item.key);setQuery("");setEditing(null);setForm({});}}><Icon size={18}/><span>{item.label}</span></button>; })}
       </aside>
       <section className="admin-content">
         <div className="admin-page-heading"><div><p className="section-kicker">ADMINISTRAÇÃO</p><h1>{current.label}</h1><p>{current.description}</p></div><button className="admin-primary" onClick={openCreate}><Plus size={17}/> Novo registo</button></div>
