@@ -210,3 +210,8 @@
 
 .admin-athlete-photo-preview{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid #d8e1eb;margin:4px 0}
 .athlete-import-modal{max-width:900px;max-height:90vh;overflow:auto}.athlete-import-preview{max-height:300px;overflow:auto}.athlete-import-modal .admin-error ul{margin:8px 0 0;padding-left:20px}
+
+
+/* Ações do cabeçalho alinhadas à direita */
+.admin-page-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-left:auto}
+@media(max-width:600px){.admin-page-heading-actions{width:100%;justify-content:flex-end}}
