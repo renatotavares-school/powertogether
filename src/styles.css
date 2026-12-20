@@ -30,8 +30,8 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 
 /* Authenticated portal */
-.brand-monogram{width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,#1686ff,#0752a4);display:grid;place-items:center;color:#fff;font-family:"Barlow Condensed",sans-serif;font-size:30px;font-weight:900;box-shadow:0 6px 16px rgba(8,118,223,.22)}
-.lion-mark{width:100%;height:100%;display:grid;place-items:center;border:3px solid #dce8f8;border-radius:24% 24% 30% 30%;color:#fff;font-family:"Barlow Condensed",Impact,sans-serif;font-weight:900;font-size:120px;text-shadow:4px 5px 0 #0876df,8px 9px 0 #03152e;box-shadow:inset 0 0 0 7px rgba(8,118,223,.65);background:linear-gradient(145deg,#0d2f60,#06152e)}
+.portal-logo{width:48px;height:48px;object-fit:contain;display:block;filter:drop-shadow(0 4px 8px rgba(8,30,60,.12))}
+.team-mark img{width:100%;height:100%;object-fit:contain;display:block}
 .loading-screen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#728198;font-size:13px;background:#f7f9fc}.loader{width:30px;height:30px;border:3px solid #dbe8f8;border-top-color:#0876df;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .submit-button:disabled{opacity:.7;cursor:wait;transform:none}
 .portal-shell{min-height:100vh;background:#f4f7fb;padding:0 5vw 28px}.portal-header{height:76px;background:#fff;margin:0 -5.55vw;padding:0 5.55vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e6ebf2;box-shadow:0 2px 8px rgba(20,45,80,.035)}
