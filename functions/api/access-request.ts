@@ -29,7 +29,7 @@ export const onRequest=async({request,env}:Context)=>{
   if(request.method!=="POST")return json({error:"Método não permitido."},405);
   const body=await request.json() as {email?:string;phone?:string};
   const email=(body.email||tokenEmail).trim().toLowerCase();
-  const phone=(body.phone||"").replace(/\\D/g,"");
+  const phone=(body.phone||"").replace(/\D/g,"");
   if(!email||!phone)return json({error:"Indica o email e o telemóvel."},400);
   if(tokenEmail&&tokenEmail.toLowerCase()!==email)return json({error:"O email indicado não corresponde à conta autenticada."},400);
   const athleteMatches=await sql.query("SELECT id FROM public.athletes WHERE lower(trim(email))=$1 AND regexp_replace(coalesce(phone,''),'[^0-9]','','g')=$2 AND status='active'",[email,phone]);
