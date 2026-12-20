@@ -5,14 +5,16 @@ interface Env { DATABASE_URL: string }
 interface Context { request: Request; env: Env }
 
 const authBase = "https://ep-patient-violet-bh2250ac.neonauth.c-10.eu-central-1.aws.neon.tech/powertogether/auth";
-const jwks = createRemoteJWKSet(new URL("https://ep-patient-violet-bh2250ac.neonauth.c-10.eu-central-1.aws.neon.tech/powertogether/auth/.well-known/jwks.json"));
+const jwks = createRemoteJWKSet(new URL(authBase + "/.well-known/jwks.json"));
 const issuer = new URL(authBase).origin;
 
 const resources = {
   seasons: { table: "seasons", columns: ["name","start_date","end_date","status"], required: ["name","start_date","end_date"] },
   "age-groups": { table: "age_groups", columns: ["name","min_birth_year","max_birth_year","description"], required: ["name"] },
-  athletes: { table: "athletes", columns: ["first_name","last_name","birth_date","gender","license_number","email","phone","guardian_name","guardian_email","guardian_phone","season_id","age_group_id","status","notes"], required: ["first_name","last_name"] },
+  athletes: { table: "athletes", columns: ["first_name","last_name","birth_date","gender","license_number","email","phone","guardian_name","guardian_email","guardian_phone","status","notes"], required: ["first_name","last_name"] },
   staff: { table: "staff", columns: ["first_name","last_name","role_title","email","phone","season_id","status","notes"], required: ["first_name","last_name","role_title"] },
+  "season-age-groups": { table: "season_age_groups", columns: ["season_id","age_group_id"], required: ["season_id","age_group_id"] },
+  registrations: { table: "athlete_registrations", columns: ["athlete_id","season_id","age_group_id","status","notes"], required: ["athlete_id","season_id","age_group_id"] },
 } as const;
 
 function json(data: unknown, status = 200) {
@@ -45,9 +47,13 @@ export const onRequest = async ({request,env}:Context) => {
     if (request.method==="GET") {
       let result: unknown[];
       if (resource==="athletes") {
-        result=await sql.query("SELECT a.*, s.name AS season_name, g.name AS age_group_name FROM public.athletes a LEFT JOIN public.seasons s ON s.id=a.season_id LEFT JOIN public.age_groups g ON g.id=a.age_group_id ORDER BY a.last_name, a.first_name");
+        result=await sql.query("SELECT * FROM public.athletes ORDER BY last_name, first_name");
       } else if (resource==="staff") {
         result=await sql.query("SELECT p.*, s.name AS season_name FROM public.staff p LEFT JOIN public.seasons s ON s.id=p.season_id ORDER BY p.last_name, p.first_name");
+      } else if (resource==="season-age-groups") {
+        result=await sql.query("SELECT sag.id, sag.season_id, sag.age_group_id, s.name AS season_name, g.name AS age_group_name FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id ORDER BY s.name, g.name");
+      } else if (resource==="registrations") {
+        result=await sql.query("SELECT r.*, a.first_name || ' ' || a.last_name AS athlete_name, s.name AS season_name, g.name AS age_group_name FROM public.athlete_registrations r JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id ORDER BY s.name DESC, a.last_name, a.first_name");
       } else {
         result=await sql.query(`SELECT * FROM public.${config.table} ORDER BY name`);
       }
@@ -80,8 +86,8 @@ export const onRequest = async ({request,env}:Context) => {
     return json({error:"Método não permitido."},405);
   } catch (error) {
     const message=error instanceof Error?error.message:"Erro inesperado.";
-    if (message.includes("duplicate key")) return json({error:"Já existe um registo com estes dados (por exemplo, nome ou número de licença)."},409);
-    if (message.includes("foreign key")) return json({error:"Não é possível eliminar este registo porque está associado a outros dados."},409);
+    if (message.includes("duplicate key")) return json({error:resource==="registrations"?"Este atleta já tem uma inscrição nesta época.":"Esta associação já existe."},409);
+    if (message.includes("foreign key")) return json({error:"Não é possível concluir a operação: confirma se o escalão está ativo na época selecionada ou se existem registos associados."},409);
     return json({error:"Ocorreu um erro ao processar o pedido."},500);
   }
 };
