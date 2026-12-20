@@ -72,7 +72,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
     const data=await response.json().catch(()=>({}));
     if(!response.ok) throw new Error(data.error||"Não foi possível concluir a operação."); return data;
   }
-  async function loadPending(){try{const data=await request("access-requests");setPendingRequests(data);}catch(e){setError(e instanceof Error?e.message:"Erro ao carregar pedidos de acesso.");}}
+  async function loadPending(){setLoading(true);try{const data=await request("access-requests");setPendingRequests(data);}catch(e){setError(e instanceof Error?e.message:"Erro ao carregar pedidos de acesso.");}finally{setLoading(false);}}
   async function loadAll() {
     setLoading(true);setError("");
     try {
@@ -118,9 +118,9 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
     <header className="portal-header admin-header"><div className="portal-brand"><img className="portal-logo" src="/powertogether-logo.webp" alt="Powertogether"/><div><strong>POWERTOGETHER</strong><small>ADMINISTRAÇÃO DESPORTIVA</small></div></div>
       <div className="portal-user"><span className="avatar">{userName.slice(0,1).toUpperCase()}</span><div><strong>{userName}</strong><small>{userEmail}</small></div><button className="icon-action" onClick={onSignOut} title="Terminar sessão"><LogOut size={18}/></button></div></header>
     <div className="admin-layout"><aside className="admin-sidebar"><p className="admin-nav-caption">INÍCIO</p>
-      <button className={active==="dashboard"?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive("dashboard");setError("");}}><LayoutDashboard size={18}/><span>Dashboard</span></button>
+      <button className={active==="dashboard"?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive("dashboard");setError("");setForm({});setEditing(null);}}><LayoutDashboard size={18}/><span>Dashboard</span></button>
       <p className="admin-nav-caption">ACESSOS</p>
-      <button className={active==="access-requests"?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive("access-requests");setError("");}}><UserCheck size={18}/><span>Pedidos de acesso</span>{pendingRequests.length>0&&<b className="admin-nav-count">{pendingRequests.length}</b>}</button>
+      <button className={active==="access-requests"?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive("access-requests");setError("");setForm({});setEditing(null);}}><UserCheck size={18}/><span>Pedidos de acesso</span>{pendingRequests.length>0&&<b className="admin-nav-count">{pendingRequests.length}</b>}</button>
       <p className="admin-nav-caption">GESTÃO</p>
       {modules.map(item=>{const Icon=item.icon;return <button key={item.key} className={active===item.key?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive(item.key);setQuery("");setEditing(null);setForm({});}}><Icon size={18}/><span>{item.label}</span></button>;})}
     </aside><section className="admin-content">
@@ -143,7 +143,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
         </tbody></table>}</div><footer className="portal-footer">© {new Date().getFullYear()} Powertogether · Administração</footer></>}
       </section></div>
     {Object.keys(form).length>0&&<div className="admin-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setForm({});}}><form className="admin-modal" onSubmit={save}>
-      <div className="admin-modal-heading"><div><p className="section-kicker">{editing?"EDITAR":"NOVO REGISTO"}</p><h2>{editing?"Editar":"Criar"} {current.singular.toLocaleLowerCase("pt-PT")}</h2></div><button type="button" className="modal-close" onClick={()=>setForm({})}><X size={19}/></button></div>
+      <div className="admin-modal-heading"><div><p className="section-kicker">{editing?"EDITAR":"NOVO REGISTO"}</p><h2>{editing?"Editar":"Criar"} {(current?.singular||"registo").toLocaleLowerCase("pt-PT")}</h2></div><button type="button" className="modal-close" onClick={()=>setForm({})}><X size={19}/></button></div>
       <div className="admin-form-grid">{fields.map(field=>{const opts=optionsFor(field);return <label key={field.key} className={field.type==="textarea"?"admin-field full":"admin-field"}><span>{field.label}{field.required?" *":""}</span>
         {field.type==="textarea"?<textarea value={form[field.key]||""} onChange={e=>setForm(p=>({...p,[field.key]:e.target.value}))}/> :
         field.type==="select"?<select required={field.required} value={form[field.key]||""} onChange={e=>setForm(p=>({...p,[field.key]:e.target.value,...(field.key==="season_id"&&active==="registrations"?{age_group_id:""}:{})}))}><option value="">Selecionar...</option>{opts?.filter(o=>o.value!=="").map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:
