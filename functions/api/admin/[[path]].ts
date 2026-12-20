@@ -90,6 +90,7 @@ export const onRequest = async ({request,env}:Context) => {
     if (request.method==="POST" || request.method==="PUT") {
       const body=await request.json() as Record<string,unknown>;
       if (request.method==="POST") for (const key of config.required) if (body[key]===undefined || body[key]===null || body[key]==="") return json({error:`O campo ${key} é obrigatório.`},400);
+      if(resource==="season-age-groups"){const roleByField:Record<string,string>={head_coach_id:"Treinador",assistant_coach_id:"Treinador",sports_director_id:"Diretor Desportivo",deputy_sports_director_id:"Diretor Desportivo"};for(const [field,expectedRole] of Object.entries(roleByField)){if(Object.prototype.hasOwnProperty.call(body,field)&&body[field]){const assigned=await sql.query("SELECT role_title,status FROM public.staff WHERE id=$1::uuid",[body[field]]);if(!assigned.length||assigned[0].status!=="active"||assigned[0].role_title!==expectedRole)return json({error:`O campo ${field==="head_coach_id"?"Treinador principal":field==="assistant_coach_id"?"Treinador adjunto":field==="sports_director_id"?"Diretor desportivo":"Sub-diretor desportivo"} só pode receber um elemento ativo com a função ${expectedRole}.`},400);}}}
       const keys=config.columns.filter(key=>Object.prototype.hasOwnProperty.call(body,key));
       if (!keys.length) return json({error:"Não foram enviados campos válidos."},400);
       const values=keys.map(key=>body[key]===""?null:body[key]);
