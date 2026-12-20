@@ -4,7 +4,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 interface Env { DATABASE_URL: string }
 interface Context { request: Request; env: Env }
 
-const authBase = "https://ep-patient-violet-bh2250ac.neonauth.c-10.eu-central-1.aws.neonauth.neon.tech/powertogether/auth";
+const authBase = "https://ep-patient-violet-bh2250ac.neonauth.c-10.eu-central-1.aws.neon.tech/powertogether/auth";
 const jwks = createRemoteJWKSet(new URL("https://ep-patient-violet-bh2250ac.neonauth.c-10.eu-central-1.aws.neon.tech/powertogether/auth/.well-known/jwks.json"));
 const issuer = new URL(authBase).origin;
 
