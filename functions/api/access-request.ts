@@ -17,7 +17,14 @@ export const onRequest=async({request,env}:Context)=>{
  try{
   if(request.method==="GET"){
    const rows=await sql.query("SELECT role,status,athlete_id,staff_id FROM public.app_users WHERE user_id=$1::uuid",[userId]);
-   return json(rows[0]||{role:"pending",status:"pending"});
+   const account=rows[0]||{role:"pending",status:"pending"};
+   const athleteMatches=tokenEmail
+    ? await sql.query("SELECT id FROM public.athletes WHERE lower(trim(email))=$1 AND status='active' LIMIT 1",[tokenEmail.trim().toLowerCase()])
+    : [];
+   const staffMatches=tokenEmail
+    ? await sql.query("SELECT id FROM public.staff WHERE lower(trim(email))=$1 AND status='active' LIMIT 1",[tokenEmail.trim().toLowerCase()])
+    : [];
+   return json({...account,hasAthlete:athleteMatches.length>0,hasStaff:staffMatches.length>0});
   }
   if(request.method!=="POST")return json({error:"Método não permitido."},405);
   const body=await request.json() as {email?:string;phone?:string};
