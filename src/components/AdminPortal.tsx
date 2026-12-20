@@ -23,7 +23,7 @@ const baseFields: Record<ModuleKey, Field[]> = {
     {key:"name",label:"Designação",required:true,placeholder:"Sub-18"},{key:"min_birth_year",label:"Ano de nascimento mais antigo",type:"number"},
     {key:"max_birth_year",label:"Ano de nascimento mais recente",type:"number"},{key:"description",label:"Descrição",type:"textarea"},
   ],
-  "season-age-groups": [{key:"season_id",label:"Época",type:"select",required:true},{key:"age_group_id",label:"Escalão",type:"select",required:true}],
+  "season-age-groups": [{key:"season_id",label:"Época",type:"select",required:true},{key:"age_group_id",label:"Escalão",type:"select",required:true},\n    {key:"head_coach_id",label:"Treinador principal",type:"select"},{key:"assistant_coach_id",label:"Treinador adjunto",type:"select"},\n    {key:"sports_director_id",label:"Diretor desportivo",type:"select"},{key:"deputy_sports_director_id",label:"Sub-diretor desportivo",type:"select"}],
   athletes: [
     {key:"first_name",label:"Nome próprio",required:true},{key:"last_name",label:"Apelido",required:true},{key:"birth_date",label:"Data de nascimento",type:"date"},
     {key:"gender",label:"Género",type:"select",options:[{value:"F",label:"Feminino"},{value:"M",label:"Masculino"},{value:"Other",label:"Outro"}]},
@@ -51,7 +51,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
   const [active,setActive]=useState<ModuleKey>("seasons");
   const [rows,setRows]=useState<Row[]>([]); const [seasons,setSeasons]=useState<Row[]>([]);
   const [groups,setGroups]=useState<Row[]>([]); const [athletes,setAthletes]=useState<Row[]>([]);
-  const [seasonGroups,setSeasonGroups]=useState<Row[]>([]);
+  const [seasonGroups,setSeasonGroups]=useState<Row[]>([]); const [staff,setStaff]=useState<Row[]>([]);
   const [loading,setLoading]=useState(true); const [saving,setSaving]=useState(false);
   const [error,setError]=useState(""); const [query,setQuery]=useState("");
   const [editing,setEditing]=useState<Row|null>(null); const [form,setForm]=useState<Record<string,string>>({});
@@ -83,7 +83,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
   }
   const filtered=rows.filter(row=>JSON.stringify(row).toLocaleLowerCase("pt-PT").includes(query.toLocaleLowerCase("pt-PT")));
   const labelFor=(field:Field,value:unknown,row:Row)=>{
-    const special:Record<string,unknown>={"season_id":row.season_name,"age_group_id":row.age_group_name,"athlete_id":row.athlete_name};
+    const special:Record<string,unknown>={"season_id":row.season_name,"age_group_id":row.age_group_name,"athlete_id":row.athlete_name,"head_coach_id":row.head_coach_name,"assistant_coach_id":row.assistant_coach_name,"sports_director_id":row.sports_director_name,"deputy_sports_director_id":row.deputy_sports_director_name};
     if(field.key in special)return displayValue(special[field.key]);
     if(field.key==="status")return value==="active"?"Ativo":value==="inactive"?"Inativo":value==="planned"?"Planeada":value==="closed"?"Encerrada":displayValue(value);
     return displayValue(value);
@@ -94,7 +94,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
       const available=active==="registrations"&&form.season_id?seasonGroups.filter(x=>x.season_id===form.season_id).map(x=>x.age_group_id):groups.map(x=>x.id);
       return [{value:"",label:"Selecionar escalão..."},...groups.filter(x=>available.includes(x.id)).map(x=>({value:x.id,label:String(x.name)}))];
     }
-    if(field.key==="athlete_id")return [{value:"",label:"Selecionar atleta..."},...athletes.map(x=>({value:x.id,label:`${x.first_name} ${x.last_name}`}))];
+    if(field.key==="athlete_id")return [{value:"",label:"Selecionar atleta..."},...athletes.map(x=>({value:x.id,label:`${x.first_name} ${x.last_name}`}))];\n    if(["head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id"].includes(field.key))return [{value:"",label:"Não atribuído"},...staff.filter(x=>x.status==="active").map(x=>({value:x.id,label:`${x.first_name} ${x.last_name} · ${x.role_title}`}))];
     return field.options;
   }
   return <main className="admin-shell">
