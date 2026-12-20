@@ -192,3 +192,9 @@
 .finance-delete-charge{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:0;border-radius:6px;background:transparent;color:#c3423a;cursor:pointer}
 .finance-delete-charge:hover:not(:disabled){background:#fff0ef}
 .finance-delete-charge:disabled{opacity:.45;cursor:default}
+
+
+.finance-payment-subrow{background:#f8fafc}
+.finance-payment-subrow td{font-size:11px;color:#667085;padding-top:9px;padding-bottom:9px}
+.finance-payment-subrow td:first-child{padding-left:30px}
+.finance-payment-subrow:hover{background:#f1f5f9}
