@@ -48,8 +48,8 @@ export const onRequest = async ({request,env}:Context) => {
   if (resource==="access-requests") {
     try {
       if (request.method==="GET") {
-        const pending=await sql.query(`SELECT u.user_id,u.role,u.status,u.athlete_id,u.staff_id,u.phone,u.created_at,n.name,n.email,a.first_name AS athlete_first_name,a.last_name AS athlete_last_name,s.first_name AS staff_first_name,s.last_name AS staff_last_name,s.role_title FROM public.app_users u LEFT JOIN neon_auth."user" n ON n.id=u.user_id LEFT JOIN public.athletes a ON a.id=u.athlete_id LEFT JOIN public.staff s ON s.id=u.staff_id WHERE u.status='pending' ORDER BY u.created_at ASC`);
-        return json(pending);
+        const requests=await sql.query(`SELECT u.user_id,u.role,u.status,u.athlete_id,u.staff_id,u.phone,u.created_at,u.approved_at,u.approved_by,n.name,n.email,a.first_name AS athlete_first_name,a.last_name AS athlete_last_name,s.first_name AS staff_first_name,s.last_name AS staff_last_name,s.role_title,approver.name AS approved_by_name,approver.email AS approved_by_email FROM public.app_users u LEFT JOIN neon_auth."user" n ON n.id=u.user_id LEFT JOIN public.athletes a ON a.id=u.athlete_id LEFT JOIN public.staff s ON s.id=u.staff_id LEFT JOIN neon_auth."user" approver ON approver.id=u.approved_by WHERE u.status IN ('pending','approved') ORDER BY CASE WHEN u.status='pending' THEN 0 ELSE 1 END,u.created_at DESC`);
+        return json(requests);
       }
       if (request.method==="POST") {
         const body=await request.json() as {user_id?:string;role?:string};
