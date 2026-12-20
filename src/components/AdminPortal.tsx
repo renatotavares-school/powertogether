@@ -25,7 +25,11 @@ const baseFields: Record<ModuleKey, Field[]> = {
   ],
   "season-age-groups": [{key:"season_id",label:"Época",type:"select",required:true},{key:"age_group_id",label:"Escalão",type:"select",required:true},
     {key:"head_coach_id",label:"Treinador principal",type:"select"},{key:"assistant_coach_id",label:"Treinador adjunto",type:"select"},
-    {key:"sports_director_id",label:"Diretor desportivo",type:"select"},{key:"deputy_sports_director_id",label:"Sub-diretor desportivo",type:"select"}],
+    {key:"sports_director_id",label:"Diretor desportivo",type:"select"},{key:"deputy_sports_director_id",label:"Sub-diretor desportivo",type:"select"},
+    {key:"registration_fee",label:"Valor da inscrição (€)",type:"number"},{key:"monthly_fee",label:"Valor da mensalidade (€)",type:"number"},
+    {key:"monthly_enabled",label:"Tem mensalidades?",type:"select",options:[{value:"true",label:"Sim"},{value:"false",label:"Não"}]},
+    {key:"billing_start_month",label:"Mês inicial da cobrança",type:"select",options:[{"value":"1","label":"janeiro"},{"value":"2","label":"fevereiro"},{"value":"3","label":"março"},{"value":"4","label":"abril"},{"value":"5","label":"maio"},{"value":"6","label":"junho"},{"value":"7","label":"julho"},{"value":"8","label":"agosto"},{"value":"9","label":"setembro"},{"value":"10","label":"outubro"},{"value":"11","label":"novembro"},{"value":"12","label":"dezembro"}]},
+    {key:"billing_end_month",label:"Mês final da cobrança",type:"select",options:[{"value":"1","label":"janeiro"},{"value":"2","label":"fevereiro"},{"value":"3","label":"março"},{"value":"4","label":"abril"},{"value":"5","label":"maio"},{"value":"6","label":"junho"},{"value":"7","label":"julho"},{"value":"8","label":"agosto"},{"value":"9","label":"setembro"},{"value":"10","label":"outubro"},{"value":"11","label":"novembro"},{"value":"12","label":"dezembro"}]}],
   athletes: [
     {key:"first_name",label:"Nome próprio",required:true},{key:"last_name",label:"Apelido",required:true},{key:"birth_date",label:"Data de nascimento",type:"date"},
     {key:"gender",label:"Género",type:"select",options:[{value:"F",label:"Feminino"},{value:"M",label:"Masculino"},{value:"Other",label:"Outro"}]},
@@ -36,7 +40,9 @@ const baseFields: Record<ModuleKey, Field[]> = {
   registrations: [
     {key:"athlete_id",label:"Atleta",type:"select",required:true},{key:"season_id",label:"Época",type:"select",required:true},
     {key:"age_group_id",label:"Escalão",type:"select",required:true},{key:"status",label:"Estado",type:"select",options:[{value:"active",label:"Ativa"},{value:"inactive",label:"Inativa"}]},
-    {key:"notes",label:"Observações",type:"textarea"},
+    {key:"registration_exempt",label:"Isento de inscrição?",type:"select",options:[{value:"true",label:"Sim"},{value:"false",label:"Não"}]},
+    {key:"monthly_exempt",label:"Isento de mensalidades?",type:"select",options:[{value:"true",label:"Sim"},{value:"false",label:"Não"}]},
+    {key:"exemption_reason",label:"Motivo da isenção",type:"textarea"},{key:"notes",label:"Observações",type:"textarea"},
   ],
   staff: [
     {key:"first_name",label:"Nome próprio",required:true},{key:"last_name",label:"Apelido",required:true},{key:"role_title",label:"Função",type:"select",required:true,options:[{value:"Treinador",label:"Treinador"},{value:"Diretor Desportivo",label:"Diretor Desportivo"}]},
@@ -72,10 +78,10 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
     } catch(e){setError(e instanceof Error?e.message:"Erro ao carregar dados.");} finally{setLoading(false);}
   }
   useEffect(()=>{void loadAll();},[active,token]);
-  function openCreate(){setEditing(null);const initial:Record<string,string>={};fields.forEach(f=>{initial[f.key]=f.key==="status"?(active==="seasons"?"planned":"active"):"";});setForm(initial);setError("");}
+  function openCreate(){setEditing(null);const initial:Record<string,string>={};fields.forEach(f=>{initial[f.key]=f.key==="status"?(active==="seasons"?"planned":"active"):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?"false":"";});setForm(initial);setError("");}
   function openEdit(row:Row){setEditing(row);const values:Record<string,string>={};fields.forEach(f=>{const v=row[f.key];values[f.key]=v==null?"":f.type==="date"?String(v).slice(0,10):String(v);});setForm(values);setError("");}
   async function save(event:FormEvent){event.preventDefault();setSaving(true);setError("");const payload:Record<string,unknown>={};
-    fields.forEach(f=>{const v=form[f.key]??"";payload[f.key]=f.type==="number"?(v===""?null:Number(v)):(v===""?null:v);});
+    fields.forEach(f=>{const v=form[f.key]??"";payload[f.key]=f.type==="number"?(v===""?null:Number(v)):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?(v==="true"):(v===""?null:v);});
     try{await request(active,editing?"PUT":"POST",payload,editing?.id);setForm({});setEditing(null);await loadAll();}
     catch(e){setError(e instanceof Error?e.message:"Erro ao guardar.");}finally{setSaving(false);}
   }
