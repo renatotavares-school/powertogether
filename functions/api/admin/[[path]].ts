@@ -89,7 +89,7 @@ export const onRequest = async ({request,env}:Context) => {
     }
     if (request.method==="POST" || request.method==="PUT") {
       const body=await request.json() as Record<string,unknown>;
-      for (const key of config.required) if (body[key]===undefined || body[key]===null || body[key]==="") return json({error:`O campo ${key} é obrigatório.`},400);
+      if (request.method==="POST") for (const key of config.required) if (body[key]===undefined || body[key]===null || body[key]==="") return json({error:`O campo ${key} é obrigatório.`},400);
       const keys=config.columns.filter(key=>Object.prototype.hasOwnProperty.call(body,key));
       if (!keys.length) return json({error:"Não foram enviados campos válidos."},400);
       const values=keys.map(key=>body[key]===""?null:body[key]);
