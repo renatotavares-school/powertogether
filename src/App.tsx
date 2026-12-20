@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, LogOut, Users, CalendarDays, Trophy } from "lucide-react";
 import { authClient } from "./lib/auth";
+import AdminPortal from "./components/AdminPortal";
 
-type UserSession = { session?: { id: string }; user?: { id: string; name?: string; email?: string } } | null;
+type UserSession = { session?: { id: string; access_token?: string; token?: string }; user?: { id: string; name?: string; email?: string } } | null;
 
 export default function App() {
   const [identifier, setIdentifier] = useState("");
@@ -163,19 +164,10 @@ export default function App() {
   }
 
   if (session?.user) {
-    return <main className="portal-shell">
-      <header className="portal-header">
-        <div className="portal-brand"><img className="portal-logo" src="/powertogether-logo.webp" alt="Powertogether" /><div><strong>POWERTOGETHER</strong><small>TEAM MANAGEMENT PORTAL</small></div></div>
-        <div className="portal-user"><span className="avatar">{(session.user.name || session.user.email || "A").slice(0,1).toUpperCase()}</span><div><strong>{session.user.name || "Utilizador"}</strong><small>{session.user.email}</small></div><button className="icon-action" onClick={handleSignOut} title="Terminar sessão"><LogOut size={18}/></button></div>
-      </header>
-      <section className="portal-welcome"><p className="section-kicker">ÁREA DE GESTÃO</p><h1>Bem-vindo ao portal.</h1><p>O espaço central de gestão da equipa Powertogether.</p></section>
-      <section className="portal-grid">
-        <article className="portal-tile"><div className="tile-icon"><Users/></div><h2>Atletas</h2><p>Gestão de atletas e respetiva informação.</p><span>Brevemente</span></article>
-        <article className="portal-tile"><div className="tile-icon"><CalendarDays/></div><h2>Equipas e treinos</h2><p>Organização de equipas, treinos e convocatórias.</p><span>Brevemente</span></article>
-        <article className="portal-tile"><div className="tile-icon"><Trophy/></div><h2>Competições</h2><p>Calendário e acompanhamento desportivo.</p><span>Brevemente</span></article>
-      </section>
-      <footer className="portal-footer">© {new Date().getFullYear()} Powertogether · Team Management</footer>
-    </main>;
+    const accessToken = session.session?.access_token || session.session?.token || "";
+    return accessToken
+      ? <AdminPortal token={accessToken} userName={session.user.name || "Administrador"} userEmail={session.user.email} onSignOut={handleSignOut} />
+      : <main className="loading-screen"><p>Não foi possível obter o token de acesso. Termina a sessão e inicia-a novamente.</p><button className="submit-button" onClick={handleSignOut}>Terminar sessão</button></main>;
   }
 
   return <main className="login-shell">
