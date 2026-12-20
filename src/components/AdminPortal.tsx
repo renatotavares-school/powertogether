@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
-import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
 import { CalendarDays, Users, UserRound, ClipboardList, Plus, Search, Pencil, Trash2, X, LogOut, Layers, ClipboardCheck, Eye, Upload, LayoutDashboard, UserCheck, Clock3, ArrowRight, RefreshCw, ChevronDown, ChevronUp } from "lucide-react";
 
 type Row = Record<string, unknown> & { id: string };
@@ -141,18 +141,32 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   function toggleMonth(id:string){const next=selectedMonths.includes(id)?selectedMonths.filter(x=>x!==id):[...selectedMonths,id];setSelectedMonths(next);const total=monthlyOptions.filter(x=>next.includes(String(x.id))).reduce((n,x)=>n+Number(x.balance),0);setPaymentForm(p=>({...p,amount:total.toFixed(2)}));}
   useEffect(()=>{if(active==="dashboard"||active==="access-requests"){void loadPending();setLoading(false);}else if(active==="finance"){void loadFinance();}else{void loadAll();}},[active,token]);
   async function approveAccess(row:Row,role:string){setApproving(String(row.user_id));setError("");try{await request("access-requests","POST",{user_id:row.user_id,role});await loadPending();}catch(e){setError(e instanceof Error?e.message:"Não foi possível aprovar o pedido.");}finally{setApproving("");}}
-  function openCreate(){if(!current)return;setEditing(null);setDocumentFiles({});setDocumentIgnored({});setAthletePhoto(null);const initial:Record<string,string>={};fields.forEach(f=>{initial[f.key]=f.key==="status"?(active==="seasons"?"planned":"active"):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?"false":"";});setForm(initial);setError("");}
+  function openCreate(){if(!current)return;setEditing(null);setDocumentFiles({});setDocumentIgnored({});setAthletePhoto(null);const initial:Record<string,string>={};fields.forEach(f=>{initial[f.key]=f.key==="status"?(active==="seasons"?"planned":"active"):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?"false":f.key==="registration_date"?new Date().toISOString().slice(0,10):"";});setForm(initial);setError("");}
   function openEdit(row:Row){setEditing(row);setAthletePhoto(null);setDocumentFiles({});setDocumentIgnored(Object.fromEntries(documents.filter(d=>d.registration_id===row.id).map(d=>[String(d.document_type_id),Boolean(d.ignored)])));const values:Record<string,string>={};fields.forEach(f=>{const v=row[f.key];values[f.key]=v==null?"":f.type==="date"?String(v).slice(0,10):String(v);});setForm(values);setError("");}
-  function downloadAthleteTemplate(){
-    const headers=["Nome próprio","Apelido","Data de nascimento","Género","Número ABP","Número INATEL","Email","Telemóvel","Nome do encarregado de educação","Email do encarregado","Telemóvel do encarregado","Estado","Observações"];
-    const ws=XLSX.utils.aoa_to_sheet([headers,["Exemplo","Atleta","2008-05-21","M","","","exemplo@email.pt","912345678","Encarregado Exemplo","encarregado@email.pt","912345679","active",""]]);
-    ws["!cols"]=headers.map((h,i)=>({wch:[24,24,18,14,16,16,28,18,30,30,22,14,32][i]}));
-    ws["!autofilter"]={ref:"A1:M2"};
-    ws["!dataValidations"]=[{type:"list",allowBlank:true,sqref:"D2:D1000",formula1:'"F,M,Other"'}];
-    for(let row=2;row<=1000;row++){const cell=ws[`C${row}`];if(!cell)ws[`C${row}`]={t:"d",z:"dd/mm/yyyy"};else cell.z="dd/mm/yyyy";}
-    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Atletas");
-    const guide=XLSX.utils.aoa_to_sheet([["Instruções"],["Preenche uma linha por atleta. Elimina a linha de exemplo antes de importar."],["Datas: utiliza o formato DD/MM/AAAA."],["Género: F, M ou Other."],["Estado: active ou inactive."],["Email: formato nome@dominio.pt."],["Telemóvel: 9 a 15 dígitos."]]);
-    XLSX.utils.book_append_sheet(wb,guide,"Instruções");XLSX.writeFile(wb,"Template_Atletas_Powertogether.xlsx");
+  async function downloadAthleteTemplate(){
+    const workbook=new ExcelJS.Workbook();workbook.creator="Powertogether";workbook.created=new Date();
+    const sheet=workbook.addWorksheet("Atletas");
+    sheet.columns=[
+      {header:"Nome próprio",key:"first_name",width:24},{header:"Apelido",key:"last_name",width:24},
+      {header:"Data de nascimento",key:"birth_date",width:20},{header:"Género",key:"gender",width:16},
+      {header:"Número ABP",key:"license_number",width:18},{header:"Número INATEL",key:"inatel_number",width:18},
+      {header:"Email",key:"email",width:30},{header:"Telemóvel",key:"phone",width:18},
+      {header:"Nome do encarregado de educação",key:"guardian_name",width:32},{header:"Email do encarregado",key:"guardian_email",width:30},
+      {header:"Telemóvel do encarregado",key:"guardian_phone",width:24},{header:"Estado",key:"status",width:16},{header:"Observações",key:"notes",width:36}
+    ];
+    sheet.addRow({first_name:"Exemplo",last_name:"Atleta",birth_date:new Date(2008,4,21),gender:"M",email:"exemplo@email.pt",phone:"912345678",status:"active"});
+    sheet.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};sheet.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176BB5"}};
+    sheet.getColumn(3).numFmt="dd/mm/yyyy";
+    for(let row=2;row<=1000;row++){
+      sheet.getCell(row,4).dataValidation={type:"list",allowBlank:true,formulae:['"F,M,Other"'],showErrorMessage:true,errorTitle:"Género inválido",error:"Escolhe F, M ou Other."};
+      sheet.getCell(row,12).dataValidation={type:"list",allowBlank:true,formulae:['"active,inactive"'],showErrorMessage:true,errorTitle:"Estado inválido",error:"Escolhe active ou inactive."};
+    }
+    sheet.views=[{state:"frozen",ySplit:1}];sheet.autoFilter={from:{row:1,column:1},to:{row:1,column:13}};
+    const guide=workbook.addWorksheet("Instruções");
+    guide.addRows([["INSTRUÇÕES DE PREENCHIMENTO"],["Preenche uma linha por atleta e elimina a linha de exemplo antes de usar o ficheiro."],["Data de nascimento: formato DD/MM/AAAA."],["Género: seleciona F, M ou Other no menu."],["Estado: active ou inactive."],["Email: utiliza um endereço válido (exemplo@dominio.pt)."],["Telemóvel: introduz entre 9 e 15 dígitos."],["A fotografia não é incluída no Excel; é adicionada na ficha individual do atleta."]]);
+    guide.getRow(1).font={bold:true,size:14,color:{argb:"FF176BB5"}};guide.getColumn(1).width=110;
+    const buffer=await workbook.xlsx.writeBuffer();const blob=new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+    const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="Template_Atletas_Powertogether.xlsx";link.click();URL.revokeObjectURL(url);
   }
   async function save(event:FormEvent){event.preventDefault();if(!current)return;setSaving(true);setError("");const payload:Record<string,unknown>={};
     fields.forEach(f=>{if(f.type==="file")return;const v=form[f.key]??"";payload[f.key]=f.type==="number"?(v===""?null:Number(v)):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?(v==="true"):(v===""?null:v);});
@@ -217,7 +231,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       </section></div>
     {Object.keys(form).length>0&&<div className="admin-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setForm({});}}><form className="admin-modal" onSubmit={save}>
       <div className="admin-modal-heading"><div><p className="section-kicker">{editing?"EDITAR":"NOVO REGISTO"}</p><h2>{editing?"Editar":"Criar"} {(current?.singular||"registo").toLocaleLowerCase("pt-PT")}</h2></div><button type="button" className="modal-close" onClick={()=>setForm({})}><X size={19}/></button></div>
-      {active==="athletes"&&editing&&<div className="admin-athlete-meta"><span>ID do atleta<strong>{editing.id}</strong></span><span>Data de criação<strong>{displayValue(editing.created_at)}</strong></span></div>}{active==="athletes"&&<label className="admin-field full"><span>Fotografia do atleta (JPG, PNG ou WEBP · máximo 5 MB)</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setAthletePhoto(e.target.files?.[0]||null)}/>{athletePhoto&&<small>{athletePhoto.name}</small>}</label>}<div className="admin-form-grid">{fields.map(field=>{const opts=optionsFor(field);return <label key={field.key} className={field.type==="textarea"?"admin-field full":"admin-field"}><span>{field.label}{field.required?" *":""}</span>
+      {active==="athletes"&&editing&&<div className="admin-athlete-meta"><span>ID do atleta<strong>{editing.id}</strong></span><span>Data de criação<strong>{displayValue(editing.created_at)}</strong></span><span>Fotografia<strong>{editing.photo_key?"Fotografia carregada":"Sem fotografia"}</strong></span></div>}{active==="athletes"&&<label className="admin-field full"><span>Fotografia do atleta (JPG, PNG ou WEBP · máximo 5 MB)</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setAthletePhoto(e.target.files?.[0]||null)}/>{athletePhoto&&<small>{athletePhoto.name}</small>}</label>}<div className="admin-form-grid">{fields.map(field=>{const opts=optionsFor(field);return <label key={field.key} className={field.type==="textarea"?"admin-field full":"admin-field"}><span>{field.label}{field.required?" *":""}</span>
         {field.type==="textarea"?<textarea value={form[field.key]||""} onChange={e=>setForm(p=>({...p,[field.key]:e.target.value}))}/> :
         field.type==="select"?<select required={field.required} value={form[field.key]||""} onChange={e=>setForm(p=>({...p,[field.key]:e.target.value,...(field.key==="season_id"&&active==="registrations"?{age_group_id:""}:{})}))}><option value="">Selecionar...</option>{opts?.filter(o=>o.value!=="").map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:
         <input required={field.required} type={field.type||"text"} placeholder={field.placeholder} value={form[field.key]||""} onChange={e=>setForm(p=>({...p,[field.key]:e.target.value}))}/>}</label>;})}</div>
