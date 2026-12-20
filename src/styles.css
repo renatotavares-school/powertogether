@@ -147,3 +147,29 @@
 .finance-payment-form button{min-height:39px}
 @media(max-width:720px){.finance-summary-grid{grid-template-columns:1fr}.finance-payment-form{grid-template-columns:1fr 1fr}.finance-generate{flex-direction:column}.finance-generate button{width:100%}}
 @media(max-width:460px){.finance-payment-form{grid-template-columns:1fr}}
+
+
+/* Finance account list and dialogs */
+.finance-heading-actions{display:flex;align-items:center;gap:10px}
+.finance-scope-row,.finance-list-heading{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.finance-scope-row>div p,.finance-list-heading>div p{margin:4px 0 0;color:var(--muted,#667085)}
+.finance-scope-row select{min-width:280px;max-width:420px}
+.finance-list-heading{margin-bottom:18px}
+.finance-list-heading .admin-search{min-width:260px}
+.finance-status{display:inline-flex;align-items:center;border-radius:20px;padding:6px 11px;font-size:12px;font-weight:700;white-space:nowrap}
+.finance-status.red{background:#fee4e2;color:#b42318}
+.finance-status.yellow{background:#fef0c7;color:#93370d}
+.finance-status.green{background:#dcfae6;color:#067647}
+.finance-modal{width:min(760px,calc(100vw - 32px));max-height:88vh;overflow:auto}
+.finance-detail-summary{display:flex;gap:14px;margin:16px 0}
+.finance-detail-summary>span,.finance-reference-amount{display:flex;flex:1;flex-direction:column;gap:5px;padding:14px;background:var(--surface-subtle,#f5f7fa);border-radius:10px;font-size:13px}
+.finance-detail-summary strong,.finance-reference-amount strong{font-size:18px}
+.finance-month-list{display:flex;flex-direction:column;gap:8px;margin:14px 0}
+.finance-month-option{display:grid;grid-template-columns:22px 1fr auto auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border,#e4e7ec);border-radius:9px;cursor:pointer}
+.finance-month-option.paid{background:#ecfdf3;color:#067647;cursor:default}
+.finance-month-option input{width:17px;height:17px}
+.finance-month-option small{font-size:11px;font-weight:700}
+.finance-reference-amount{margin:12px 0}
+.finance-modal>.admin-field{display:flex;flex-direction:column;gap:7px;margin:12px 0}
+.finance-modal>.admin-field input,.finance-modal>.admin-field select{width:100%}
+@media(max-width:720px){.finance-heading-actions,.finance-scope-row,.finance-list-heading{align-items:stretch;flex-direction:column}.finance-scope-row select,.finance-list-heading .admin-search{min-width:0;width:100%}.finance-detail-summary{flex-direction:column}.finance-modal{padding:18px}}
