@@ -130,7 +130,7 @@
 
 
 /* Gestão financeira */
-.finance-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0}
+.finance-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:22px 0}
 .finance-summary-grid article,.finance-panel{background:#fff;border:1px solid #e0e6ed;border-radius:5px;padding:18px;box-shadow:0 1px 3px rgba(20,40,65,.04)}
 .finance-summary-grid article{display:flex;flex-direction:column;gap:8px}
 .finance-summary-grid small{color:#718096;font-size:12px}
