@@ -202,15 +202,15 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     ];
     sheet.addRow({full_name:"Exemplo Atleta",birth_date:new Date(2008,4,21),gender:"M",email:"exemplo@email.pt",phone:"912345678",status:"active"});
     sheet.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};sheet.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176BB5"}};
-    sheet.getColumn(3).numFmt="dd/mm/yyyy";
+    sheet.getColumn(2).numFmt="dd/mm/yyyy";
     for(let row=2;row<=1000;row++){
-      sheet.getCell(row,4).dataValidation={type:"list",allowBlank:true,formulae:['"F,M,Other"'],showErrorMessage:true,errorTitle:"Género inválido",error:"Escolhe F, M ou Other."};
-      sheet.getCell(row,12).dataValidation={type:"list",allowBlank:true,formulae:['"active,inactive"'],showErrorMessage:true,errorTitle:"Estado inválido",error:"Escolhe active ou inactive."};
-      sheet.getCell(row,7).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(ISNUMBER(SEARCH("@",G${row})),ISNUMBER(SEARCH(".",G${row})))`],showErrorMessage:true,errorTitle:"Email inválido",error:"Introduz um email válido."};
-      sheet.getCell(row,10).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(ISNUMBER(SEARCH("@",J${row})),ISNUMBER(SEARCH(".",J${row})))`],showErrorMessage:true,errorTitle:"Email inválido",error:"Introduz um email válido."};
-      for(const col of ["H","K"])sheet.getCell(`${col}${row}`).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(LEN(${col}${row})>=9,LEN(${col}${row})<=15,IFERROR(ISNUMBER(VALUE(${col}${row})),FALSE))`],showErrorMessage:true,errorTitle:"Telemóvel inválido",error:"Introduz entre 9 e 15 dígitos, sem espaços."};
+      sheet.getCell(row,3).dataValidation={type:"list",allowBlank:true,formulae:['"F,M,Other"'],showErrorMessage:true,errorTitle:"Género inválido",error:"Escolhe F, M ou Other."};
+      sheet.getCell(row,11).dataValidation={type:"list",allowBlank:true,formulae:['"active,inactive"'],showErrorMessage:true,errorTitle:"Estado inválido",error:"Escolhe active ou inactive."};
+      sheet.getCell(row,6).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(ISNUMBER(SEARCH("@",F${row})),ISNUMBER(SEARCH(".",F${row})))`],showErrorMessage:true,errorTitle:"Email inválido",error:"Introduz um email válido."};
+      sheet.getCell(row,9).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(ISNUMBER(SEARCH("@",I${row})),ISNUMBER(SEARCH(".",I${row})))`],showErrorMessage:true,errorTitle:"Email inválido",error:"Introduz um email válido."};
+      for(const col of ["G","J"])sheet.getCell(`${col}${row}`).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(LEN(${col}${row})>=9,LEN(${col}${row})<=15,IFERROR(ISNUMBER(VALUE(${col}${row})),FALSE))`],showErrorMessage:true,errorTitle:"Telemóvel inválido",error:"Introduz entre 9 e 15 dígitos, sem espaços."};
     }
-    sheet.views=[{state:"frozen",ySplit:1}];sheet.autoFilter={from:{row:1,column:1},to:{row:1,column:13}};
+    sheet.views=[{state:"frozen",ySplit:1}];sheet.autoFilter={from:{row:1,column:1},to:{row:1,column:12}};
     const guide=workbook.addWorksheet("Instruções");
     guide.addRows([["INSTRUÇÕES DE PREENCHIMENTO"],["Preenche uma linha por atleta e elimina a linha de exemplo antes de usar o ficheiro."],["Data de nascimento: formato DD/MM/AAAA."],["Género: seleciona F, M ou Other no menu."],["Estado: active ou inactive."],["Email: utiliza um endereço válido (exemplo@dominio.pt)."],["Telemóvel: introduz entre 9 e 15 dígitos."],["A fotografia não é incluída no Excel; é adicionada na ficha individual do atleta."]]);
     guide.getRow(1).font={bold:true,size:14,color:{argb:"FF176BB5"}};guide.getColumn(1).width=110;
