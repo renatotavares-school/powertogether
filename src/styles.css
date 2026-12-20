@@ -127,3 +127,23 @@
 .access-approved-pill{display:inline-flex;align-items:center;padding:5px 10px;border-radius:3px;background:#e5f5eb;color:#237447;font-size:11px;font-weight:800}
 .access-request-approved small{color:#7a8796;line-height:1.4}
 @media(max-width:650px){.admin-toolbar{align-items:flex-start;flex-direction:column;gap:10px}.access-filter-label{width:100%;justify-content:space-between}.access-filter-label select{flex:1;min-width:0}}
+
+
+/* Gestão financeira */
+.finance-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0}
+.finance-summary-grid article,.finance-panel{background:#fff;border:1px solid #e0e6ed;border-radius:5px;padding:18px;box-shadow:0 1px 3px rgba(20,40,65,.04)}
+.finance-summary-grid article{display:flex;flex-direction:column;gap:8px}
+.finance-summary-grid small{color:#718096;font-size:12px}
+.finance-summary-grid strong{color:#176bb5;font-size:25px;font-weight:650}
+.finance-panel{margin:16px 0}
+.finance-panel h2{margin:0 0 12px;color:#263d56;font-size:17px}
+.finance-panel>p{margin:0 0 14px;color:#718096;font-size:12px}
+.finance-generate{display:flex;gap:10px;max-width:520px}
+.finance-generate select,.finance-payment-form input,.finance-payment-form select{min-height:39px;padding:0 10px;border:1px solid #cbd6e2;border-radius:4px;background:#fff;color:#263d56;font:inherit}
+.finance-generate select{flex:1}
+.finance-payment-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;align-items:end}
+.finance-payment-form label{display:flex;flex-direction:column;gap:5px;color:#68788a;font-size:11px;font-weight:700}
+.finance-payment-form input,.finance-payment-form select{width:100%;box-sizing:border-box}
+.finance-payment-form button{min-height:39px}
+@media(max-width:720px){.finance-summary-grid{grid-template-columns:1fr}.finance-payment-form{grid-template-columns:1fr 1fr}.finance-generate{flex-direction:column}.finance-generate button{width:100%}}
+@media(max-width:460px){.finance-payment-form{grid-template-columns:1fr}}
