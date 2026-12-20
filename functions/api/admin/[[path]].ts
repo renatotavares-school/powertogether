@@ -96,7 +96,7 @@ export const onRequest = async ({request,env}:Context) => {
         return json({associations:allAssociations,selected_association:selected,charges,athletes,totals:totals[0],payments});
       }
       if(request.method==="POST"){
-        const body=await request.json() as {action?:string;athlete_id?:string;registration_id?:string;amount?:number;charge_amount?:number;charge_type?:string;month_charge_ids?:string[];paid_at?:string;method?:string;reference?:string;notes?:string};
+        const body=await request.json() as {action?:string;athlete_id?:string;registration_id?:string;amount?:number;charge_amount?:number;equipment_charge_id?:string;charge_type?:string;month_charge_ids?:string[];paid_at?:string;method?:string;reference?:string;notes?:string};
         if(body.action==="generate"){
           const reg=await sql.query(`INSERT INTO public.financial_charges(registration_id,charge_type,description,amount,status,due_date) SELECT r.id,'registration','Inscrição',sag.registration_fee,'open',s.start_date FROM public.athlete_registrations r JOIN public.seasons s ON s.id=r.season_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE sag.id=$1::uuid AND r.status='active' AND r.registration_exempt=false AND sag.registration_fee>0 ON CONFLICT (registration_id) WHERE charge_type='registration' DO NOTHING RETURNING id`,[scopedId]);
           const mon=await sql.query(`INSERT INTO public.financial_charges(registration_id,charge_type,description,reference_month,amount,status,due_date) SELECT r.id,'monthly',to_char(m.month_start,'TMMonth YYYY'),m.month_start,sag.monthly_fee,'open',(m.month_start+interval '7 days')::date FROM public.athlete_registrations r JOIN public.seasons s ON s.id=r.season_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id CROSS JOIN LATERAL (SELECT generate_series(date_trunc('month',s.start_date)::date,date_trunc('month',s.end_date)::date,interval '1 month')::date AS month_start) m WHERE sag.id=$1::uuid AND r.status='active' AND r.monthly_exempt=false AND sag.monthly_enabled=true AND sag.monthly_fee>0 AND sag.billing_start_month IS NOT NULL AND sag.billing_end_month IS NOT NULL AND (CASE WHEN sag.billing_start_month<=sag.billing_end_month THEN EXTRACT(MONTH FROM m.month_start)::int BETWEEN sag.billing_start_month AND sag.billing_end_month ELSE EXTRACT(MONTH FROM m.month_start)::int>=sag.billing_start_month OR EXTRACT(MONTH FROM m.month_start)::int<=sag.billing_end_month END) ON CONFLICT (registration_id,reference_month) WHERE charge_type='monthly' DO NOTHING RETURNING id`,[scopedId]);
@@ -124,9 +124,15 @@ export const onRequest = async ({request,env}:Context) => {
             let remaining=Number(body.amount);for(const charge of open){const part=Math.min(remaining,Number(charge.balance));if(part>0){allocations.push({charge_id:String(charge.id),amount:part});remaining-=part;}if(remaining<=0.001)break;}
             if(remaining>0.001)return json({error:"O valor excede o saldo dos meses selecionados."},400);
           }else if(body.charge_type==="equipment"){
-            if(!Number.isFinite(body.charge_amount)||Number(body.charge_amount)<=0||Number(body.amount)>Number(body.charge_amount)+0.001)return json({error:"Indica o valor total do equipamento e um pagamento até esse valor."},400);
-            const created=await sql.query(`INSERT INTO public.financial_charges(registration_id,charge_type,description,amount,status,due_date) VALUES($1::uuid,'equipment','Equipamento', $2,'open',CURRENT_DATE) RETURNING id`,[body.registration_id,body.charge_amount]);
-            allocations.push({charge_id:String(created[0].id),amount:Number(body.amount)});
+            if(body.equipment_charge_id){
+              const existing=await sql.query(`SELECT fc.id,fc.amount-COALESCE(SUM(pa.amount),0)::numeric AS balance FROM public.financial_charges fc LEFT JOIN public.payment_allocations pa ON pa.charge_id=fc.id WHERE fc.id=$1::uuid AND fc.registration_id=$2::uuid AND fc.charge_type='equipment' GROUP BY fc.id`,[body.equipment_charge_id,body.registration_id]);
+              if(!existing.length||Number(body.amount)>Number(existing[0].balance)+0.001)return json({error:"O pagamento excede o saldo do equipamento."},400);
+              allocations.push({charge_id:String(existing[0].id),amount:Number(body.amount)});
+            }else{
+              if(!Number.isFinite(body.charge_amount)||Number(body.charge_amount)<=0||Number(body.amount)>Number(body.charge_amount)+0.001)return json({error:"Indica o valor total do equipamento e um pagamento até esse valor."},400);
+              const created=await sql.query(`INSERT INTO public.financial_charges(registration_id,charge_type,description,amount,status,due_date) VALUES($1::uuid,'equipment','Equipamento',$2,'open',CURRENT_DATE) RETURNING id`,[body.registration_id,body.charge_amount]);
+              allocations.push({charge_id:String(created[0].id),amount:Number(body.amount)});
+            }
           }else return json({error:"Seleciona o tipo de pagamento."},400);
           const payment=await sql.query("INSERT INTO public.payments(athlete_id,paid_at,amount,method,reference,notes) VALUES($1::uuid,COALESCE($2::date,CURRENT_DATE),$3,$4,$5,$6) RETURNING *",[body.athlete_id,body.paid_at||null,body.amount,body.method,body.reference||null,body.notes||null]);
           for(const item of allocations){
