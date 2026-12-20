@@ -72,6 +72,45 @@ export const onRequest = async ({request,env}:Context) => {
       return json({error:error instanceof Error?error.message:"Erro ao processar pedidos de acesso."},500);
     }
   }
+  if (resource==="finance") {
+    try {
+      if (request.method==="GET") {
+        const charges=await sql.query(`SELECT fc.id,fc.registration_id,fc.charge_type,fc.description,fc.reference_month,fc.amount,fc.status,fc.due_date,fc.notes,a.id AS athlete_id,a.first_name||' '||a.last_name AS athlete_name,s.name AS season_name,g.name AS age_group_name,COALESCE(SUM(pa.amount),0)::numeric AS amount_paid,(fc.amount-COALESCE(SUM(pa.amount),0))::numeric AS balance FROM public.financial_charges fc JOIN public.athlete_registrations r ON r.id=fc.registration_id JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id LEFT JOIN public.payment_allocations pa ON pa.charge_id=fc.id WHERE fc.status<>'cancelled' GROUP BY fc.id,a.id,s.id,g.id ORDER BY s.name DESC,a.last_name,a.first_name,fc.reference_month NULLS FIRST`);
+        const totals=await sql.query("SELECT COALESCE(SUM(fc.amount),0)::numeric AS charged,COALESCE(SUM(x.paid),0)::numeric AS received,COALESCE(SUM(fc.amount-x.paid),0)::numeric AS outstanding FROM public.financial_charges fc LEFT JOIN (SELECT charge_id,SUM(amount) AS paid FROM public.payment_allocations GROUP BY charge_id) x ON x.charge_id=fc.id WHERE fc.status NOT IN ('cancelled','waived')");
+        const payments=await sql.query("SELECT p.*,a.first_name||' '||a.last_name AS athlete_name FROM public.payments p JOIN public.athletes a ON a.id=p.athlete_id ORDER BY p.paid_at DESC,p.created_at DESC");
+        return json({charges,totals:totals[0],payments});
+      }
+      if (request.method==="POST") {
+        const body=await request.json() as {action?:string;season_id?:string;paid_at?:string;athlete_id?:string;amount?:number;method?:string;reference?:string;notes?:string;allocations?:{charge_id:string;amount:number}[]};
+        if(body.action==="generate") {
+          if(!body.season_id)return json({error:"Seleciona uma época."},400);
+          const reg=await sql.query("INSERT INTO public.financial_charges(registration_id,charge_type,description,amount,status,due_date) SELECT r.id,'registration','Inscrição',sag.registration_fee,'open',s.start_date FROM public.athlete_registrations r JOIN public.seasons s ON s.id=r.season_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE r.season_id=$1::uuid AND r.status='active' AND r.registration_exempt=false AND sag.registration_fee>0 ON CONFLICT (registration_id) WHERE charge_type='registration' DO NOTHING RETURNING id",[body.season_id]);
+          const mon=await sql.query("INSERT INTO public.financial_charges(registration_id,charge_type,description,reference_month,amount,status,due_date) SELECT r.id,'monthly',to_char(m.month_start,'TMMonth YYYY'),m.month_start,sag.monthly_fee,'open',(m.month_start+interval '9 days')::date FROM public.athlete_registrations r JOIN public.seasons s ON s.id=r.season_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id CROSS JOIN LATERAL (SELECT generate_series(date_trunc('month',s.start_date)::date,date_trunc('month',s.end_date)::date,interval '1 month')::date AS month_start) m WHERE r.season_id=$1::uuid AND r.status='active' AND r.monthly_exempt=false AND sag.monthly_enabled=true AND sag.monthly_fee>0 AND sag.billing_start_month IS NOT NULL AND sag.billing_end_month IS NOT NULL AND (CASE WHEN sag.billing_start_month<=sag.billing_end_month THEN EXTRACT(MONTH FROM m.month_start)::int BETWEEN sag.billing_start_month AND sag.billing_end_month ELSE EXTRACT(MONTH FROM m.month_start)::int>=sag.billing_start_month OR EXTRACT(MONTH FROM m.month_start)::int<=sag.billing_end_month END) ON CONFLICT (registration_id,reference_month) WHERE charge_type='monthly' DO NOTHING RETURNING id",[body.season_id]);
+          return json({registration_charges_created:reg.length,monthly_charges_created:mon.length});
+        }
+        if(body.action==="payment") {
+          const methods=["cash","bank_transfer","mbway","other"];
+          if(!body.athlete_id||!Number.isFinite(body.amount)||Number(body.amount)<=0||!body.method||!methods.includes(body.method))return json({error:"Indica atleta, valor positivo e método de pagamento válido."},400);
+          const allocations=Array.isArray(body.allocations)?body.allocations:[];
+          if(allocations.reduce((n,x)=>n+Number(x.amount||0),0)>Number(body.amount)+0.001)return json({error:"O valor distribuído não pode exceder o pagamento."},400);
+          const payment=await sql.query("INSERT INTO public.payments(athlete_id,paid_at,amount,method,reference,notes) VALUES($1::uuid,COALESCE($2::date,CURRENT_DATE),$3,$4,$5,$6) RETURNING *",[body.athlete_id,body.paid_at||null,body.amount,body.method,body.reference||null,body.notes||null]);
+          for(const item of allocations) {
+            if(!item.charge_id||!Number.isFinite(item.amount)||item.amount<=0)throw new Error("Alocação de pagamento inválida.");
+            const charge=await sql.query("SELECT fc.id,fc.amount,fc.registration_id,COALESCE(SUM(pa.amount),0)::numeric AS paid FROM public.financial_charges fc LEFT JOIN public.payment_allocations pa ON pa.charge_id=fc.id WHERE fc.id=$1::uuid GROUP BY fc.id",[item.charge_id]);
+            if(!charge.length||String(charge[0].registration_id)!==String((await sql.query("SELECT id FROM public.athlete_registrations WHERE athlete_id=$1::uuid AND id=(SELECT registration_id FROM public.financial_charges WHERE id=$2::uuid)",[body.athlete_id,item.charge_id]))[0]?.id))throw new Error("A cobrança selecionada não pertence ao atleta.");
+            if(Number(charge[0].paid)+item.amount>Number(charge[0].amount)+0.001)throw new Error("O valor alocado excede o saldo da cobrança.");
+            await sql.query("INSERT INTO public.payment_allocations(payment_id,charge_id,amount) VALUES($1::uuid,$2::uuid,$3)",[payment[0].id,item.charge_id,item.amount]);
+            await sql.query("UPDATE public.financial_charges SET status=CASE WHEN (SELECT COALESCE(SUM(amount),0) FROM public.payment_allocations WHERE charge_id=$1::uuid)>=amount THEN 'paid' WHEN (SELECT COALESCE(SUM(amount),0) FROM public.payment_allocations WHERE charge_id=$1::uuid)>0 THEN 'partial' ELSE 'open' END,updated_at=now() WHERE id=$1::uuid",[item.charge_id]);
+          }
+          return json(payment[0],201);
+        }
+        return json({error:"Ação financeira desconhecida."},400);
+      }
+      return json({error:"Método não permitido."},405);
+    } catch(error) {
+      return json({error:error instanceof Error?error.message:"Erro ao processar operação financeira."},400);
+    }
+  }
   if (!config && !["document-upload-url","document-download","access-requests"].includes(resource)) return json({error:"Recurso não encontrado."},404);
 
   try {
