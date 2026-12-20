@@ -160,6 +160,9 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     for(let row=2;row<=1000;row++){
       sheet.getCell(row,4).dataValidation={type:"list",allowBlank:true,formulae:['"F,M,Other"'],showErrorMessage:true,errorTitle:"Género inválido",error:"Escolhe F, M ou Other."};
       sheet.getCell(row,12).dataValidation={type:"list",allowBlank:true,formulae:['"active,inactive"'],showErrorMessage:true,errorTitle:"Estado inválido",error:"Escolhe active ou inactive."};
+      sheet.getCell(row,7).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(ISNUMBER(SEARCH("@",G${row})),ISNUMBER(SEARCH(".",G${row})))`],showErrorMessage:true,errorTitle:"Email inválido",error:"Introduz um email válido."};
+      sheet.getCell(row,10).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(ISNUMBER(SEARCH("@",J${row})),ISNUMBER(SEARCH(".",J${row})))`],showErrorMessage:true,errorTitle:"Email inválido",error:"Introduz um email válido."};
+      for(const col of ["H","K"])sheet.getCell(`${col}${row}`).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(LEN(${col}${row})>=9,LEN(${col}${row})<=15,IFERROR(ISNUMBER(VALUE(${col}${row})),FALSE))`],showErrorMessage:true,errorTitle:"Telemóvel inválido",error:"Introduz entre 9 e 15 dígitos, sem espaços."};
     }
     sheet.views=[{state:"frozen",ySplit:1}];sheet.autoFilter={from:{row:1,column:1},to:{row:1,column:13}};
     const guide=workbook.addWorksheet("Instruções");
