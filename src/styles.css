@@ -90,3 +90,33 @@
 
 /* Grelha fixa para alinhar todas as linhas de documentos */
 .admin-document-row{grid-template-columns:minmax(0,1fr) 148px 160px 126px!important;column-gap:8px!important;align-items:center!important}.admin-document-row>.admin-document-info{grid-column:1;min-width:0}.admin-document-row>label:not(.admin-document-choose){grid-column:2;justify-self:start;white-space:nowrap}.admin-document-row>.admin-document-choose{grid-column:3;justify-self:stretch;width:100%;box-sizing:border-box}.admin-document-row>.admin-document-view{grid-column:4;justify-self:stretch;width:100%;box-sizing:border-box}.admin-document-row>.admin-document-file-input{position:absolute!important}@media(max-width:720px){.admin-document-row{grid-template-columns:minmax(0,1fr) 148px!important;column-gap:10px!important;row-gap:8px!important}.admin-document-row>.admin-document-info{grid-column:1/-1}.admin-document-row>label:not(.admin-document-choose){grid-column:1;grid-row:auto}.admin-document-row>.admin-document-choose{grid-column:2;grid-row:auto;width:100%}.admin-document-row>.admin-document-view{grid-column:2;grid-row:auto;width:100%}}
+
+/* SAP Fiori-inspired administrator launchpad */
+.admin-nav-caption{margin:22px 14px 8px;color:#8290a2;font-size:10px;font-weight:800;letter-spacing:1.15px}
+.admin-nav-count{margin-left:auto;min-width:21px;height:21px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:12px;background:#dcecff;color:#1766b1;font-size:11px;font-weight:800}
+.fiori-tile-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,260px));gap:18px;margin-top:28px}
+.fiori-tile{min-height:210px;padding:20px;text-align:left;border:1px solid #dce4ee;border-radius:5px;background:#fff;color:#20364f;box-shadow:0 2px 6px rgba(27,54,86,.07);cursor:pointer;display:flex;flex-direction:column;align-items:stretch;transition:box-shadow .16s,border-color .16s,transform .16s}
+.fiori-tile:hover{border-color:#8eb8e5;box-shadow:0 6px 18px rgba(27,75,125,.13);transform:translateY(-2px)}
+.fiori-tile-top{display:flex;align-items:center;justify-content:space-between;color:#5682ae}
+.fiori-tile-icon{width:44px;height:44px;border-radius:4px;background:#eaf3fc;color:#2878c8;display:flex;align-items:center;justify-content:center}
+.fiori-tile-number{margin-top:22px;color:#176bb5;font-size:36px;font-weight:300;line-height:1}
+.fiori-tile-title{margin-top:9px;font-size:15px;font-weight:700}
+.fiori-tile-description{margin-top:5px;color:#7a8796;font-size:12px}
+.fiori-tile-alert .fiori-tile-number{color:#c17a16}
+.access-request-list{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.access-request-card{display:grid;grid-template-columns:minmax(190px,1.1fr) minmax(180px,1fr) minmax(210px,.9fr);gap:18px;align-items:center;padding:18px 20px;background:#fff;border:1px solid #e0e6ed;border-radius:5px;box-shadow:0 1px 3px rgba(20,40,65,.04)}
+.access-request-person{display:flex;align-items:center;gap:12px;min-width:0}
+.access-request-avatar{width:42px;height:42px;flex:none;border-radius:50%;display:grid;place-items:center;background:#e8f2fc;color:#246eb5;font-weight:700}
+.access-request-person>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.access-request-person strong{color:#263d56;font-size:14px}
+.access-request-person span,.access-request-person small{color:#718096;font-size:12px;overflow-wrap:anywhere}
+.access-request-details{display:flex;flex-direction:column;gap:9px;color:#526477;font-size:12px}
+.access-request-details span{display:flex;flex-direction:column;gap:3px}
+.access-request-details b{color:#8290a2;font-size:10px;text-transform:uppercase;letter-spacing:.5px}
+.access-request-actions{display:flex;align-items:end;gap:9px}
+.access-request-actions label{display:flex;flex:1;flex-direction:column;gap:5px;color:#68788a;font-size:11px;font-weight:700}
+.access-request-actions select{width:100%;height:38px;padding:0 9px;border:1px solid #cbd6e2;border-radius:4px;background:#fff;color:#263d56;font:inherit;font-size:12px}
+.access-request-actions .admin-primary{white-space:nowrap;min-height:38px}
+.admin-toolbar>span{display:inline-flex;align-items:center;gap:7px}
+@media(max-width:1050px){.access-request-card{grid-template-columns:1fr 1fr}.access-request-actions{grid-column:1/-1}}
+@media(max-width:650px){.fiori-tile-grid{grid-template-columns:1fr}.fiori-tile{min-height:190px}.access-request-card{grid-template-columns:1fr;padding:15px}.access-request-actions{grid-column:auto;flex-direction:column;align-items:stretch}.access-request-actions .admin-primary{width:100%}}
