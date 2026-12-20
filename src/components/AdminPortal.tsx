@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { CalendarDays, Users, UserRound, ClipboardList, Plus, Search, Pencil, Trash2, X, LogOut, Layers, ClipboardCheck, Eye, Upload } from "lucide-react";
+import { CalendarDays, Users, UserRound, ClipboardList, Plus, Search, Pencil, Trash2, X, LogOut, Layers, ClipboardCheck, Eye, Upload, LayoutDashboard, UserCheck, Clock3, ArrowRight, RefreshCw } from "lucide-react";
 
 type Row = Record<string, unknown> & { id: string };
 type Props = { token: string; userName: string; userEmail?: string; onSignOut: () => void };
@@ -56,20 +56,23 @@ function displayValue(value: unknown) {
   return String(value);
 }
 export default function AdminPortal({ token, userName, userEmail, onSignOut }: Props) {
-  const [active,setActive]=useState<ModuleKey>("seasons");
+  const [active,setActive]=useState<"dashboard"|"access-requests"|ModuleKey>("dashboard");
+  const [pendingRequests,setPendingRequests]=useState<Row[]>([]);
+  const [approving,setApproving]=useState<string>("");
   const [rows,setRows]=useState<Row[]>([]); const [seasons,setSeasons]=useState<Row[]>([]);
   const [groups,setGroups]=useState<Row[]>([]); const [athletes,setAthletes]=useState<Row[]>([]); const [registrationsForOptions,setRegistrationsForOptions]=useState<Row[]>([]);
   const [seasonGroups,setSeasonGroups]=useState<Row[]>([]); const [staff,setStaff]=useState<Row[]>([]); const [documentTypes,setDocumentTypes]=useState<Row[]>([]); const [documents,setDocuments]=useState<Row[]>([]); const [documentFiles,setDocumentFiles]=useState<Record<string,File>>({}); const [documentIgnored,setDocumentIgnored]=useState<Record<string,boolean>>({});
   const [loading,setLoading]=useState(true); const [saving,setSaving]=useState(false);
   const [error,setError]=useState(""); const [query,setQuery]=useState("");
   const [editing,setEditing]=useState<Row|null>(null); const [form,setForm]=useState<Record<string,string>>({});
-  const current=modules.find(m=>m.key===active)!; const fields=baseFields[active];
+  const current=modules.find(m=>m.key===active); const fields=current?baseFields[active as ModuleKey]:[];
   const headers=useMemo(()=>fields.filter(f=>!["notes","guardian_email","guardian_phone","min_birth_year","max_birth_year"].includes(f.key)).slice(0,6),[fields]);
   async function request(resource:string,method="GET",body?:unknown,id?:string) {
     const response=await fetch(`/api/admin/${resource}${id?`/${id}`:""}`,{method,headers:{"Authorization":`Bearer ${token}`,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
     const data=await response.json().catch(()=>({}));
     if(!response.ok) throw new Error(data.error||"Não foi possível concluir a operação."); return data;
   }
+  async function loadPending(){try{const data=await request("access-requests");setPendingRequests(data);}catch(e){setError(e instanceof Error?e.message:"Erro ao carregar pedidos de acesso.");}}
   async function loadAll() {
     setLoading(true);setError("");
     try {
@@ -77,15 +80,16 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
       setRows(list);setSeasons(s);setGroups(g);setAthletes(a);setSeasonGroups(sg);setStaff(st);setDocumentTypes(dt);setRegistrationsForOptions(regs);setDocuments(docs);
     } catch(e){setError(e instanceof Error?e.message:"Erro ao carregar dados.");} finally{setLoading(false);}
   }
-  useEffect(()=>{void loadAll();},[active,token]);
-  function openCreate(){setEditing(null);setDocumentFiles({});setDocumentIgnored({});const initial:Record<string,string>={};fields.forEach(f=>{initial[f.key]=f.key==="status"?(active==="seasons"?"planned":"active"):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?"false":"";});setForm(initial);setError("");}
+  useEffect(()=>{if(active==="dashboard"||active==="access-requests"){void loadPending();setLoading(false);}else{void loadAll();}},[active,token]);
+  async function approveAccess(row:Row,role:string){setApproving(String(row.user_id));setError("");try{await request("access-requests","POST",{user_id:row.user_id,role});await loadPending();}catch(e){setError(e instanceof Error?e.message:"Não foi possível aprovar o pedido.");}finally{setApproving("");}}
+  function openCreate(){if(!current)return;setEditing(null);setDocumentFiles({});setDocumentIgnored({});const initial:Record<string,string>={};fields.forEach(f=>{initial[f.key]=f.key==="status"?(active==="seasons"?"planned":"active"):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?"false":"";});setForm(initial);setError("");}
   function openEdit(row:Row){setEditing(row);setDocumentFiles({});setDocumentIgnored(Object.fromEntries(documents.filter(d=>d.registration_id===row.id).map(d=>[String(d.document_type_id),Boolean(d.ignored)])));const values:Record<string,string>={};fields.forEach(f=>{const v=row[f.key];values[f.key]=v==null?"":f.type==="date"?String(v).slice(0,10):String(v);});setForm(values);setError("");}
-  async function save(event:FormEvent){event.preventDefault();setSaving(true);setError("");const payload:Record<string,unknown>={};
+  async function save(event:FormEvent){event.preventDefault();if(!current)return;setSaving(true);setError("");const payload:Record<string,unknown>={};
     fields.forEach(f=>{if(f.type==="file")return;const v=form[f.key]??"";payload[f.key]=f.type==="number"?(v===""?null:Number(v)):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?(v==="true"):(v===""?null:v);});
     try{const saved=await request(active,editing?"PUT":"POST",payload,editing?.id);if(active==="registrations"){for(const dt of documentTypes){const docPayload:Record<string,unknown>={registration_id:saved.id,document_type_id:dt.id,ignored:Boolean(documentIgnored[String(dt.id)]),status:documents.find(d=>d.registration_id===saved.id&&d.document_type_id===dt.id)?.status||"pending"};const savedDocument=await request("documents","POST",docPayload);const docId=String(savedDocument.id);const file=documentFiles[String(dt.id)];if(file){if(file.size>10*1024*1024)throw new Error("O ficheiro não pode exceder 10 MB.");const signed=await request("document-upload-url","POST",{registration_id:saved.id,file_name:file.name,content_type:file.type});const upload=await fetch(signed.upload_url,{method:"PUT",headers:signed.headers,body:file});if(!upload.ok)throw new Error("Não foi possível carregar o ficheiro.");await request("documents","PUT",{file_key:signed.file_key,file_name:file.name,status:"submitted",submitted_at:new Date().toISOString(),ignored:Boolean(documentIgnored[String(dt.id)])},docId);}}}setForm({});setEditing(null);setDocumentFiles({});await loadAll();}
     catch(e){setError(e instanceof Error?e.message:"Erro ao guardar.");}finally{setSaving(false);}
   }
-  async function remove(row:Row){const label=String(row.name||row.athlete_name||row.age_group_name||[row.first_name,row.last_name].filter(Boolean).join(" "));
+  async function remove(row:Row){if(!current)return;const label=String(row.name||row.athlete_name||row.age_group_name||[row.first_name,row.last_name].filter(Boolean).join(" "));
     if(!window.confirm(`Queres eliminar "${label}"? Esta ação não pode ser revertida.`))return;
     try{await request(active,"DELETE",undefined,row.id);await loadAll();}catch(e){setError(e instanceof Error?e.message:"Erro ao eliminar.");}
   }
@@ -113,15 +117,31 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
   return <main className="admin-shell">
     <header className="portal-header admin-header"><div className="portal-brand"><img className="portal-logo" src="/powertogether-logo.webp" alt="Powertogether"/><div><strong>POWERTOGETHER</strong><small>ADMINISTRAÇÃO DESPORTIVA</small></div></div>
       <div className="portal-user"><span className="avatar">{userName.slice(0,1).toUpperCase()}</span><div><strong>{userName}</strong><small>{userEmail}</small></div><button className="icon-action" onClick={onSignOut} title="Terminar sessão"><LogOut size={18}/></button></div></header>
-    <div className="admin-layout"><aside className="admin-sidebar"><p className="admin-nav-caption">GESTÃO</p>
+    <div className="admin-layout"><aside className="admin-sidebar"><p className="admin-nav-caption">INÍCIO</p>
+      <button className={active==="dashboard"?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive("dashboard");setError("");}}><LayoutDashboard size={18}/><span>Dashboard</span></button>
+      <p className="admin-nav-caption">ACESSOS</p>
+      <button className={active==="access-requests"?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive("access-requests");setError("");}}><UserCheck size={18}/><span>Pedidos de acesso</span>{pendingRequests.length>0&&<b className="admin-nav-count">{pendingRequests.length}</b>}</button>
+      <p className="admin-nav-caption">GESTÃO</p>
       {modules.map(item=>{const Icon=item.icon;return <button key={item.key} className={active===item.key?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive(item.key);setQuery("");setEditing(null);setForm({});}}><Icon size={18}/><span>{item.label}</span></button>;})}
-    </aside><section className="admin-content"><div className="admin-page-heading"><div><p className="section-kicker">ADMINISTRAÇÃO</p><h1>{current.label}</h1><p>{current.description}</p></div><button className="admin-primary" onClick={openCreate}><Plus size={17}/> Novo registo</button></div>
-      <div className="admin-toolbar"><div className="admin-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={`Pesquisar ${current.label.toLocaleLowerCase("pt-PT")}...`}/></div><span>{filtered.length} registo(s)</span></div>
+    </aside><section className="admin-content">
+      {active==="dashboard"?<><div className="admin-page-heading"><div><p className="section-kicker">POWERTOGETHER</p><h1>Dashboard</h1><p>Bem-vindo à área de administração. Seleciona uma aplicação para começar.</p></div><button className="admin-secondary" onClick={()=>void loadPending()}><RefreshCw size={16}/> Atualizar</button></div>
+        {error&&<div className="admin-error" role="alert">{error}</div>}
+        <div className="fiori-tile-grid"><button className="fiori-tile fiori-tile-alert" onClick={()=>{setActive("access-requests");setError("");}}>
+          <div className="fiori-tile-top"><span className="fiori-tile-icon"><UserCheck size={24}/></span><ArrowRight size={19}/></div>
+          <div className="fiori-tile-number">{pendingRequests.length}</div><div className="fiori-tile-title">Pedidos de acesso pendentes</div><div className="fiori-tile-description">{pendingRequests.length===1?"1 utilizador aguarda aprovação":pendingRequests.length+" utilizadores aguardam aprovação"}</div>
+        </button></div>
+      </>:active==="access-requests"?<><div className="admin-page-heading"><div><p className="section-kicker">GESTÃO DE UTILIZADORES</p><h1>Pedidos de acesso</h1><p>Analisa os dados submetidos e atribui o perfil adequado a cada utilizador.</p></div><button className="admin-secondary" onClick={()=>void loadPending()}><RefreshCw size={16}/> Atualizar</button></div>
+        {error&&<div className="admin-error" role="alert">{error}</div>}
+        <div className="admin-toolbar"><span><Clock3 size={16}/> {pendingRequests.length} pedido(s) pendente(s)</span></div>
+        <div className="access-request-list">{loading?<div className="admin-empty">A carregar pedidos...</div>:pendingRequests.length===0?<div className="admin-empty"><UserCheck size={28}/><strong>Não existem pedidos pendentes</strong><span>Os novos pedidos de acesso aparecerão aqui.</span></div>:pendingRequests.map(row=>{const name=[row.name,row.athlete_first_name&&row.athlete_last_name?row.athlete_first_name+" "+row.athlete_last_name:null,row.staff_first_name&&row.staff_last_name?row.staff_first_name+" "+row.staff_last_name:null].filter(Boolean)[0]||row.email;const choices=[...(row.athlete_id?[{value:"athlete",label:"Atleta"}]:[]),...(row.staff_id&&row.role_title==="Treinador"?[{value:"coach",label:"Treinador"}]:[]),...(row.staff_id&&row.role_title==="Diretor Desportivo"?[{value:"sports_director",label:"Diretor Desportivo"}]:[])];return <article className="access-request-card" key={String(row.user_id)}><div className="access-request-person"><span className="access-request-avatar">{String(name).slice(0,1).toUpperCase()}</span><div><strong>{String(name)}</strong><span>{String(row.email||"")}</span><small>Pedido em {new Date(String(row.created_at)).toLocaleString("pt-PT")}</small></div></div><div className="access-request-details"><span><b>Telemóvel</b>{String(row.phone||"—")}</span><span><b>Registo associado</b>{row.staff_id?String(row.role_title)+": "+String(row.staff_first_name||"")+" "+String(row.staff_last_name||""):row.athlete_id?"Atleta":"Não identificado"}</span></div><div className="access-request-actions"><label>Perfil a atribuir<select id={"role-"+String(row.user_id)} defaultValue={choices[0]?.value||""}><option value="" disabled>Selecionar perfil...</option>{choices.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}</select></label><button className="admin-primary" disabled={approving===row.user_id||choices.length===0} onClick={()=>{const select=document.getElementById("role-"+String(row.user_id)) as HTMLSelectElement|null;if(select?.value)void approveAccess(row,select.value);}}>{approving===row.user_id?"A aprovar...":"Aprovar acesso"}</button></div></article>;})}</div>
+      </>:<><div className="admin-page-heading"><div><p className="section-kicker">ADMINISTRAÇÃO</p><h1>{current?.label}</h1><p>{current?.description}</p></div><button className="admin-primary" onClick={openCreate}><Plus size={17}/> Novo registo</button></div>
+      <div className="admin-toolbar"><div className="admin-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={"Pesquisar "+(current?.label.toLocaleLowerCase("pt-PT")||"")+"..."}/></div><span>{filtered.length} registo(s)</span></div>
       {error&&<div className="admin-error" role="alert">{error}</div>}<div className="admin-table-wrap">
         {loading?<div className="admin-empty">A carregar...</div>:filtered.length===0?<div className="admin-empty">Ainda não existem registos. Utiliza “Novo registo” para começar.</div>:
         <table className="admin-table"><thead><tr>{headers.map(f=><th key={f.key}>{f.label}</th>)}{active==="registrations"&&<th>Documentos</th>}<th className="actions-heading">Ações</th></tr></thead><tbody>
-          {filtered.map(row=><tr key={row.id}>{headers.map(f=><td key={f.key}>{labelFor(f,row[f.key],row)}</td>)}{active==="registrations"&&<td><span className={`registration-doc-status ${String(row.document_status||"red")}`} title={row.document_status==="green"?"Documentação completa":row.document_status==="yellow"?"Faltam outros documentos":"Falta o exame médico"}>{row.document_status==="green"?"Completa":row.document_status==="yellow"?"Incompleta":"Exame em falta"}</span></td>}<td className="admin-row-actions"><button title="Editar" onClick={()=>openEdit(row)}><Pencil size={16}/></button><button title="Eliminar" onClick={()=>void remove(row)}><Trash2 size={16}/></button></td></tr>)}
-        </tbody></table>}</div><footer className="portal-footer">© {new Date().getFullYear()} Powertogether · Administração</footer></section></div>
+          {filtered.map(row=><tr key={row.id}>{headers.map(f=><td key={f.key}>{labelFor(f,row[f.key],row)}</td>)}{active==="registrations"&&<td><span className={"registration-doc-status "+String(row.document_status||"red")} title={row.document_status==="green"?"Documentação completa":row.document_status==="yellow"?"Faltam outros documentos":"Falta o exame médico"}>{row.document_status==="green"?"Completa":row.document_status==="yellow"?"Incompleta":"Exame em falta"}</span></td>}<td className="admin-row-actions"><button title="Editar" onClick={()=>openEdit(row)}><Pencil size={16}/></button><button title="Eliminar" onClick={()=>void remove(row)}><Trash2 size={16}/></button></td></tr>)}
+        </tbody></table>}</div><footer className="portal-footer">© {new Date().getFullYear()} Powertogether · Administração</footer></>}
+      </section></div>
     {Object.keys(form).length>0&&<div className="admin-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setForm({});}}><form className="admin-modal" onSubmit={save}>
       <div className="admin-modal-heading"><div><p className="section-kicker">{editing?"EDITAR":"NOVO REGISTO"}</p><h2>{editing?"Editar":"Criar"} {current.singular.toLocaleLowerCase("pt-PT")}</h2></div><button type="button" className="modal-close" onClick={()=>setForm({})}><X size={19}/></button></div>
       <div className="admin-form-grid">{fields.map(field=>{const opts=optionsFor(field);return <label key={field.key} className={field.type==="textarea"?"admin-field full":"admin-field"}><span>{field.label}{field.required?" *":""}</span>
