@@ -15,6 +15,8 @@ const resources = {
   staff: { table: "staff", columns: ["first_name","last_name","role_title","email","phone","season_id","status","notes"], required: ["first_name","last_name","role_title"] },
   "season-age-groups": { table: "season_age_groups", columns: ["season_id","age_group_id","head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id","registration_fee","monthly_fee","monthly_enabled","billing_start_month","billing_end_month"], required: ["season_id","age_group_id"] },
   registrations: { table: "athlete_registrations", columns: ["athlete_id","season_id","age_group_id","status","registration_exempt","monthly_exempt","exemption_reason","notes"], required: ["athlete_id","season_id","age_group_id"] },
+  "document-types": { table: "required_documents", columns: ["name","description","is_required","requires_expiry","active"], required: ["name"] },
+  documents: { table: "athlete_documents", columns: ["registration_id","document_type_id","status","file_key","file_name","submitted_at","validated_at","expiry_date","notes"], required: ["registration_id","document_type_id"] },
 } as const;
 
 function json(data: unknown, status = 200) {
@@ -52,6 +54,8 @@ export const onRequest = async ({request,env}:Context) => {
         result=await sql.query("SELECT p.*, s.name AS season_name FROM public.staff p LEFT JOIN public.seasons s ON s.id=p.season_id ORDER BY p.last_name, p.first_name");
       } else if (resource==="season-age-groups") {
         result=await sql.query("SELECT sag.id, sag.season_id, sag.age_group_id, sag.head_coach_id, sag.assistant_coach_id, sag.sports_director_id, sag.deputy_sports_director_id, sag.registration_fee, sag.monthly_fee, sag.monthly_enabled, sag.billing_start_month, sag.billing_end_month, s.name AS season_name, g.name AS age_group_name, hc.first_name || ' ' || hc.last_name AS head_coach_name, ac.first_name || ' ' || ac.last_name AS assistant_coach_name, sd.first_name || ' ' || sd.last_name AS sports_director_name, dsd.first_name || ' ' || dsd.last_name AS deputy_sports_director_name FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id LEFT JOIN public.staff hc ON hc.id=sag.head_coach_id LEFT JOIN public.staff ac ON ac.id=sag.assistant_coach_id LEFT JOIN public.staff sd ON sd.id=sag.sports_director_id LEFT JOIN public.staff dsd ON dsd.id=sag.deputy_sports_director_id ORDER BY s.name, g.name");
+      } else if (resource==="documents") {
+        result=await sql.query("SELECT d.*, dt.name AS document_type_name, a.first_name || ' ' || a.last_name AS athlete_name, s.name AS season_name, g.name AS age_group_name FROM public.athlete_documents d JOIN public.required_documents dt ON dt.id=d.document_type_id JOIN public.athlete_registrations r ON r.id=d.registration_id JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id ORDER BY a.last_name, a.first_name, dt.name");
       } else if (resource==="registrations") {
         result=await sql.query("SELECT r.*, a.first_name || ' ' || a.last_name AS athlete_name, s.name AS season_name, g.name AS age_group_name FROM public.athlete_registrations r JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id ORDER BY s.name DESC, a.last_name, a.first_name");
       } else {
