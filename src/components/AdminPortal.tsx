@@ -116,13 +116,13 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   const accountCharges=(row:Row):Row[]=>Array.isArray(row.charges)?row.charges as Row[]:[];
   const monthLabel=(value:unknown)=>value?new Date(String(value).slice(0,10)+"T12:00:00").toLocaleDateString("pt-PT",{month:"long",year:"numeric"}):"";
   const getAccountStatus=(row:Row)=>{
-    const charges=accountCharges(row);const now=new Date();const monthStart=new Date(now.getFullYear(),now.getMonth(),1);
-    const registration=charges.find(x=>x.charge_type==="registration");
-    const registrationDue=!row.registration_exempt&&Number(row.registration_fee||0)>0&&(!registration||Number(registration.balance)>0.001);
-    const monthlyDue=charges.filter(x=>x.charge_type==="monthly"&&x.reference_month&&new Date(String(x.reference_month).slice(0,10)+"T12:00:00")<=monthStart&&Number(x.balance)>0.001);
-    const equipmentDue=charges.some(x=>x.charge_type==="equipment"&&Number(x.balance)>0.001);
-    if(registrationDue||monthlyDue.some(x=>{const d=new Date(String(x.reference_month).slice(0,10)+"T12:00:00");return d.getFullYear()<now.getFullYear()||d.getMonth()<now.getMonth()||now.getDate()>8;})||equipmentDue)return {label:"Valores em dívida",tone:"red"};
-    if(monthlyDue.length)return {label:"Valores em Aberto",tone:"yellow"};
+    const charges=accountCharges(row);
+    const now=new Date();
+    const today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+    const outstanding=charges.filter(x=>x.status!=="waived"&&x.status!=="cancelled"&&Number(x.balance||0)>0.001);
+    const overdue=outstanding.some(x=>String(x.due_date||"").slice(0,10)!==""&&String(x.due_date).slice(0,10)<=today);
+    if(overdue)return {label:"Valores em dívida",tone:"red"};
+    if(outstanding.length)return {label:"Valores em Aberto",tone:"yellow"};
     return {label:"Regularizado",tone:"green"};
   };
   const filteredFinanceAthletes=(finance.athletes||[]).filter((row:Row)=>String(row.athlete_name||"").toLocaleLowerCase("pt-PT").includes(financeSearch.toLocaleLowerCase("pt-PT")));
