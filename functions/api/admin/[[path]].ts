@@ -13,10 +13,10 @@ const issuer = new URL(authBase).origin;
 const resources = {
   seasons: { table: "seasons", columns: ["name","start_date","end_date","status"], required: ["name","start_date","end_date"] },
   "age-groups": { table: "age_groups", columns: ["name","min_birth_year","max_birth_year","description"], required: ["name"] },
-  athletes: { table: "athletes", columns: ["first_name","last_name","birth_date","gender","license_number","inatel_number","email","phone","guardian_name","guardian_email","guardian_phone","status","notes"], required: ["first_name","last_name"] },
+  athletes: { table: "athletes", columns: ["first_name","last_name","birth_date","gender","license_number","inatel_number","email","phone","guardian_name","guardian_email","guardian_phone","status","notes","photo_key"], required: ["first_name","last_name"] },
   staff: { table: "staff", columns: ["first_name","last_name","role_title","email","phone","season_id","status","notes"], required: ["first_name","last_name","role_title"] },
   "season-age-groups": { table: "season_age_groups", columns: ["season_id","age_group_id","head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id","registration_fee","monthly_fee","monthly_enabled","billing_start_month","billing_end_month"], required: ["season_id","age_group_id"] },
-  registrations: { table: "athlete_registrations", columns: ["athlete_id","season_id","age_group_id","status","registration_exempt","monthly_exempt","exemption_reason","notes"], required: ["athlete_id","season_id","age_group_id"] },
+  registrations: { table: "athlete_registrations", columns: ["athlete_id","season_id","age_group_id","registration_date","status","registration_exempt","monthly_exempt","exemption_reason","notes"], required: ["athlete_id","season_id","age_group_id"] },
   "document-types": { table: "required_documents", columns: ["name","description","is_required","requires_expiry","active"], required: ["name"] },
   documents: { table: "athlete_documents", columns: ["registration_id","document_type_id","status","file_key","file_name","submitted_at","validated_at","expiry_date","notes","ignored"], required: ["registration_id","document_type_id"] },
 } as const;
@@ -217,6 +217,11 @@ export const onRequest = async ({request,env}:Context) => {
       const body=await request.json() as Record<string,unknown>;
       if (request.method==="POST") for (const key of config.required) if (body[key]===undefined || body[key]===null || body[key]==="") return json({error:`O campo ${key} é obrigatório.`},400);
       if(resource==="season-age-groups"){const roleByField:Record<string,string>={head_coach_id:"Treinador",assistant_coach_id:"Treinador",sports_director_id:"Diretor Desportivo",deputy_sports_director_id:"Diretor Desportivo"};for(const [field,expectedRole] of Object.entries(roleByField)){if(Object.prototype.hasOwnProperty.call(body,field)&&body[field]){const assigned=await sql.query("SELECT role_title,status FROM public.staff WHERE id=$1::uuid",[body[field]]);if(!assigned.length||assigned[0].status!=="active"||assigned[0].role_title!==expectedRole)return json({error:`O campo ${field==="head_coach_id"?"Treinador principal":field==="assistant_coach_id"?"Treinador adjunto":field==="sports_director_id"?"Diretor desportivo":"Sub-diretor desportivo"} só pode receber um elemento ativo com a função ${expectedRole}.`},400);}}}
+      if(resource==="athletes"){
+        for(const field of ["email","guardian_email"]){const value=body[field];if(value&&typeof value==="string"&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.trim()))return json({error:`O campo ${field==="email"?"Email":"Email do encarregado"} não tem um formato válido.`},400);}
+        for(const field of ["phone","guardian_phone"]){const value=body[field];if(value&&typeof value==="string"){const digits=value.replace(/\\D/g,"");if(digits.length<9||digits.length>15)return json({error:`O campo ${field==="phone"?"Telemóvel":"Telemóvel do encarregado"} deve ter entre 9 e 15 dígitos.`},400);}}
+        if(body.gender&&!["F","M","Other"].includes(String(body.gender)))return json({error:"Seleciona um género válido."},400);
+      }
       const keys=config.columns.filter(key=>Object.prototype.hasOwnProperty.call(body,key));
       if (!keys.length) return json({error:"Não foram enviados campos válidos."},400);
       const values=keys.map(key=>body[key]===""?null:body[key]);
