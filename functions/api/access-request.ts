@@ -25,16 +25,17 @@ export const onRequest=async({request,env}:Context)=>{
   const phone=(body.phone||"").replace(/\\D/g,"");
   if(!email||!phone)return json({error:"Indica o email e o telemóvel."},400);
   if(tokenEmail&&tokenEmail.toLowerCase()!==email)return json({error:"O email indicado não corresponde à conta autenticada."},400);
-  const matches=await sql.query(
-   "SELECT id,'athlete' AS kind FROM public.athletes WHERE lower(trim(email))=$1 AND regexp_replace(coalesce(phone,''),'[^0-9]','','g')=$2 AND status='active' UNION ALL SELECT id,'staff' AS kind FROM public.staff WHERE lower(trim(email))=$1 AND regexp_replace(coalesce(phone,''),'[^0-9]','','g')=$2 AND status='active'",
-   [email,phone]);
-  if(matches.length!==1)return json({error:matches.length>1?"Os dados correspondem a mais do que um registo. Contacta a administração.":"Não foi encontrado um atleta ou elemento de staff ativo com este email e telemóvel. Confirma os dados junto da administração."},403);
-  const match=matches[0];
-  const exists=await sql.query("SELECT user_id FROM public.app_users WHERE user_id=$1::uuid",[userId]);
+  const athleteMatches=await sql.query("SELECT id FROM public.athletes WHERE lower(trim(email))=$1 AND regexp_replace(coalesce(phone,''),'[^0-9]','','g')=$2 AND status='active'",[email,phone]);
+  const staffMatches=await sql.query("SELECT id FROM public.staff WHERE lower(trim(email))=$1 AND regexp_replace(coalesce(phone,''),'[^0-9]','','g')=$2 AND status='active'",[email,phone]);
+  if(athleteMatches.length>1||staffMatches.length>1||(!athleteMatches.length&&!staffMatches.length))return json({error:athleteMatches.length>1||staffMatches.length>1?"Os dados correspondem a vários registos do mesmo tipo. Contacta a administração.":"Não foi encontrado um atleta ou elemento de staff ativo com este email e telemóvel."},403);
+  const athleteId=athleteMatches[0]?.id||null;
+  const staffId=staffMatches[0]?.id||null;
+  const exists=await sql.query("SELECT user_id,status FROM public.app_users WHERE user_id=$1::uuid",[userId]);
   if(exists.length){
-   await sql.query("UPDATE public.app_users SET phone=$2,athlete_id=$3::uuid,staff_id=$4::uuid WHERE user_id=$1::uuid AND status='pending'",[userId,phone,match.kind==="athlete"?match.id:null,match.kind==="staff"?match.id:null]);
+   if(exists[0].status!=="pending")return json({error:"Já existe uma conta aprovada associada a este utilizador. Contacta a administração para atualizar as associações."},409);
+   await sql.query("UPDATE public.app_users SET phone=$2,athlete_id=$3::uuid,staff_id=$4::uuid WHERE user_id=$1::uuid",[userId,phone,athleteId,staffId]);
   }else{
-   await sql.query("INSERT INTO public.app_users(user_id,role,status,phone,athlete_id,staff_id) VALUES($1::uuid,'pending','pending',$2,$3::uuid,$4::uuid)",[userId,phone,match.kind==="athlete"?match.id:null,match.kind==="staff"?match.id:null]);
+   await sql.query("INSERT INTO public.app_users(user_id,role,status,phone,athlete_id,staff_id) VALUES($1::uuid,'pending','pending',$2,$3::uuid,$4::uuid)",[userId,phone,athleteId,staffId]);
   }
   return json({role:"pending",status:"pending",message:"Pedido de acesso submetido. Aguarda aprovação da administração."},201);
  }catch(e){return json({error:"Não foi possível submeter o pedido de acesso."},500);}
