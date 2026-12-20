@@ -58,7 +58,7 @@ function displayValue(value: unknown) {
 export default function AdminPortal({ token, userName, userEmail, onSignOut, financeOnly=false }: Props) {
   const [active,setActive]=useState<"dashboard"|"access-requests"|"finance"|ModuleKey>(financeOnly?"finance":"dashboard");
   const [pendingRequests,setPendingRequests]=useState<Row[]>([]);
-  const [finance,setFinance]=useState<{associations:Row[];charges:Row[];totals:Record<string,unknown>;payments:Row[]}>({associations:[],charges:[],totals:{},payments:[]});
+  const [finance,setFinance]=useState<{associations:Row[];charges:Row[];athletes:Row[];totals:Record<string,unknown>;payments:Row[]}>({associations:[],charges:[],athletes:[],totals:{},payments:[]});
   const [financeAssociation,setFinanceAssociation]=useState("");
   const [financeSearch,setFinanceSearch]=useState("");
   const [detailRegistration,setDetailRegistration]=useState<Row|null>(null);
@@ -90,7 +90,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       setRows(list);setSeasons(s);setGroups(g);setAthletes(a);setSeasonGroups(sg);setStaff(st);setDocumentTypes(dt);setRegistrationsForOptions(regs);setDocuments(docs);
     } catch(e){setError(e instanceof Error?e.message:"Erro ao carregar dados.");} finally{setLoading(false);}
   }
-  async function loadFinance(selectedId=financeAssociation){setLoading(true);setError("");try{const available=await request("finance");const associations:Row[]=available.associations||[];const chosen=associations.some(x=>String(x.season_age_group_id)===selectedId)?selectedId:String(associations[0]?.season_age_group_id||"");setFinanceAssociation(chosen);if(chosen){const data=await request("finance?season_age_group_id="+encodeURIComponent(chosen));setFinance(data);}else setFinance({...available,charges:[],payments:[]});}catch(e){setError(e instanceof Error?e.message:"Erro ao carregar gestão financeira.");}finally{setLoading(false);}}
+  async function loadFinance(selectedId=financeAssociation){setLoading(true);setError("");try{const available=await request("finance");const associations:Row[]=available.associations||[];const chosen=associations.some(x=>String(x.season_age_group_id)===selectedId)?selectedId:String(associations[0]?.season_age_group_id||"");setFinanceAssociation(chosen);if(chosen){const data=await request("finance?season_age_group_id="+encodeURIComponent(chosen));setFinance(data);}else setFinance({...available,charges:[],athletes:[],payments:[]});}catch(e){setError(e instanceof Error?e.message:"Erro ao carregar gestão financeira.");}finally{setLoading(false);}}
   async function generateCharges(){if(!financeAssociation)return;setSaving(true);setError("");try{const result=await request("finance?season_age_group_id="+encodeURIComponent(financeAssociation),"POST",{action:"generate"});await loadFinance(financeAssociation);alert("Cobranças geradas: "+(result.registration_charges_created||0)+" inscrições e "+(result.monthly_charges_created||0)+" mensalidades.");}catch(e){setError(e instanceof Error?e.message:"Erro ao gerar cobranças.");}finally{setSaving(false);}}
   const money=(value:unknown)=>Number(value||0).toLocaleString("pt-PT",{style:"currency",currency:"EUR"});
   const accountCharges=(row:Row):Row[]=>Array.isArray(row.charges)?row.charges as Row[]:[];
