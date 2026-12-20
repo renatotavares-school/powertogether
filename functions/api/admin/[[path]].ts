@@ -45,7 +45,7 @@ export const onRequest = async ({request,env}:Context) => {
   const resource=parts[2] as keyof typeof resources;
   const id=parts[3];
   const config=resources[resource];
-  if (!config && !["document-upload-url","document-download"].includes(resource)) return json({error:"Recurso não encontrado."},404);
+  if (!config && !["document-upload-url","document-download","access-requests"].includes(resource)) return json({error:"Recurso não encontrado."},404);
 
   try {
     if (resource==="document-upload-url" && request.method==="POST") {
