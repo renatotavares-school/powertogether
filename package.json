@@ -15,7 +15,9 @@
     "react-dom": "^18.3.1",
     "@neon/neon-js": "^0.10.3",
     "@neondatabase/serverless": "^1.0.2",
-    "jose": "^5.9.6"
+    "jose": "^5.9.6",
+    "@aws-sdk/client-s3": "^3.750.0",
+    "@aws-sdk/s3-request-presigner": "^3.750.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.18",
