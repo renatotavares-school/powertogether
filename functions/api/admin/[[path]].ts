@@ -171,9 +171,34 @@ export const onRequest = async ({request,env}:Context) => {
       return json({error:"Método não permitido."},405);
     }catch(error){return json({error:error instanceof Error?error.message:"Erro ao processar operação financeira."},400);}
   }
-  if (!config && !["document-upload-url","document-download","athlete-photo-upload-url","athlete-photo-download","access-requests"].includes(resource)) return json({error:"Recurso não encontrado."},404);
+  if (!config && !["document-upload-url","document-download","athlete-photo-upload-url","athlete-photo-download","athlete-import","access-requests"].includes(resource)) return json({error:"Recurso não encontrado."},404);
 
   try {
+    if(resource==="athlete-import"&&request.method==="POST"){
+      const body=await request.json() as {rows?:Record<string,unknown>[]};
+      if(!Array.isArray(body.rows)||body.rows.length===0)return json({error:"O ficheiro não contém atletas para importar."},400);
+      if(body.rows.length>1000)return json({error:"O limite por importação é de 1.000 atletas."},400);
+      const inserted:unknown[]=[];const errors:{row:number;message:string}[]=[];
+      for(let index=0;index<body.rows.length;index++){
+        const row=body.rows[index]||{};
+        const first=String(row.first_name||"").trim(),last=String(row.last_name||"").trim();
+        if(!first||!last){errors.push({row:index+2,message:"Nome próprio e apelido são obrigatórios."});continue;}
+        const email=String(row.email||"").trim(),guardianEmail=String(row.guardian_email||"").trim();
+        const phone=String(row.phone||"").trim(),guardianPhone=String(row.guardian_phone||"").trim();
+        if(email&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){errors.push({row:index+2,message:"Email inválido."});continue;}
+        if(guardianEmail&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(guardianEmail)){errors.push({row:index+2,message:"Email do encarregado inválido."});continue;}
+        if(phone&&phone.replace(/\\D/g,"").length<9||phone&&phone.replace(/\\D/g,"").length>15){errors.push({row:index+2,message:"Telemóvel deve ter entre 9 e 15 dígitos."});continue;}
+        if(guardianPhone&&(guardianPhone.replace(/\\D/g,"").length<9||guardianPhone.replace(/\\D/g,"").length>15)){errors.push({row:index+2,message:"Telemóvel do encarregado deve ter entre 9 e 15 dígitos."});continue;}
+        if(row.gender&&!["F","M","Other"].includes(String(row.gender))){errors.push({row:index+2,message:"Género inválido (F, M ou Other)."});continue;}
+        const birthDate=row.birth_date?String(row.birth_date):null;
+        if(birthDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(birthDate)){errors.push({row:index+2,message:"Data de nascimento inválida; utiliza DD/MM/AAAA no Excel."});continue;}
+        const status=row.status?String(row.status):"active";
+        if(!["active","inactive"].includes(status)){errors.push({row:index+2,message:"Estado inválido (active ou inactive)."});continue;}
+        const result=await sql.query("INSERT INTO public.athletes (first_name,last_name,birth_date,gender,license_number,inatel_number,email,phone,guardian_name,guardian_email,guardian_phone,status,notes) VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id,first_name,last_name",[first,last,birthDate,row.gender||null,row.license_number||null,row.inatel_number||null,email||null,phone||null,row.guardian_name||null,guardianEmail||null,guardianPhone||null,status,row.notes||null]);
+        inserted.push(result[0]);
+      }
+      return json({created:inserted.length,errors,athletes:inserted},errors.length?207:201);
+    }
     if(resource==="athlete-photo-upload-url"&&request.method==="POST"){
       if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de fotografias não está configurado."},503);
       const body=await request.json() as {athlete_id?:string;file_name?:string;content_type?:string};
