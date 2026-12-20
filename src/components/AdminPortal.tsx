@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CalendarDays, Users, UserRound, ClipboardList, Plus, Search, Pencil, Trash2, X, LogOut, Layers, ClipboardCheck, Eye, Upload, LayoutDashboard, UserCheck, Clock3, ArrowRight, RefreshCw } from "lucide-react";
 
 type Row = Record<string, unknown> & { id: string };
-type Props = { token: string; userName: string; userEmail?: string; onSignOut: () => void };
+type Props = { token: string; userName: string; userEmail?: string; onSignOut: () => void; financeOnly?: boolean };
 type Field = { key: string; label: string; type?: string; required?: boolean; options?: {value:string;label:string}[]; placeholder?: string };
 const modules = [
   { key: "seasons", label: "Épocas", singular: "Época", icon: CalendarDays, description: "Épocas desportivas e calendarização." },
@@ -55,8 +55,8 @@ function displayValue(value: unknown) {
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) return new Date(value).toLocaleDateString("pt-PT");
   return String(value);
 }
-export default function AdminPortal({ token, userName, userEmail, onSignOut }: Props) {
-  const [active,setActive]=useState<"dashboard"|"access-requests"|"finance"|ModuleKey>("dashboard");
+export default function AdminPortal({ token, userName, userEmail, onSignOut, financeOnly=false }: Props) {
+  const [active,setActive]=useState<"dashboard"|"access-requests"|"finance"|ModuleKey>(financeOnly?"finance":"dashboard");
   const [pendingRequests,setPendingRequests]=useState<Row[]>([]);
   const [finance,setFinance]=useState<{associations:Row[];charges:Row[];totals:Record<string,unknown>;payments:Row[]}>({associations:[],charges:[],totals:{},payments:[]});
   const [financeAssociation,setFinanceAssociation]=useState("");
@@ -124,12 +124,12 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
   return <main className="admin-shell">
     <header className="portal-header admin-header"><div className="portal-brand"><img className="portal-logo" src="/powertogether-logo.webp" alt="Powertogether"/><div><strong>POWERTOGETHER</strong><small>ADMINISTRAÇÃO DESPORTIVA</small></div></div>
       <div className="portal-user"><span className="avatar">{userName.slice(0,1).toUpperCase()}</span><div><strong>{userName}</strong><small>{userEmail}</small></div><button className="icon-action" onClick={onSignOut} title="Terminar sessão"><LogOut size={18}/></button></div></header>
-    <div className="admin-layout"><aside className="admin-sidebar"><p className="admin-nav-caption">INÍCIO</p>
+    <div className="admin-layout"><aside className="admin-sidebar">{!financeOnly&&<><p className="admin-nav-caption">INÍCIO</p>
       <button className={active==="dashboard"?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive("dashboard");setError("");setForm({});setEditing(null);}}><LayoutDashboard size={18}/><span>Dashboard</span></button>
       <p className="admin-nav-caption">ACESSOS</p>
-      <button className={active==="access-requests"?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive("access-requests");setError("");setForm({});setEditing(null);}}><UserCheck size={18}/><span>Pedidos de acesso</span>{pendingRequests.filter(r=>r.status==="pending").length>0&&<b className="admin-nav-count">{pendingRequests.filter(r=>r.status==="pending").length}</b>}</button>
+      <button className={active==="access-requests"?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive("access-requests");setError("");setForm({});setEditing(null);}}><UserCheck size={18}/><span>Pedidos de acesso</span>{pendingRequests.filter(r=>r.status==="pending").length>0&&<b className="admin-nav-count">{pendingRequests.filter(r=>r.status==="pending").length}</b>}</button></>}
       <p className="admin-nav-caption">GESTÃO</p><button className={active==="finance"?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive("finance");setError("");setForm({});setEditing(null);}}><ClipboardList size={18}/><span>Gestão financeira</span></button>
-      {modules.map(item=>{const Icon=item.icon;return <button key={item.key} className={active===item.key?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive(item.key);setQuery("");setEditing(null);setForm({});}}><Icon size={18}/><span>{item.label}</span></button>;})}
+      {!financeOnly&&modules.map(item=>{const Icon=item.icon;return <button key={item.key} className={active===item.key?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive(item.key);setQuery("");setEditing(null);setForm({});}}><Icon size={18}/><span>{item.label}</span></button>;})}
     </aside><section className="admin-content">
       {active==="dashboard"?<><div className="admin-page-heading"><div><p className="section-kicker">POWERTOGETHER</p><h1>Dashboard</h1><p>Bem-vindo à área de administração. Seleciona uma aplicação para começar.</p></div><button className="admin-secondary" onClick={()=>void loadPending()}><RefreshCw size={16}/> Atualizar</button></div>
         {error&&<div className="admin-error" role="alert">{error}</div>}
