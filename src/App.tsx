@@ -128,14 +128,14 @@ export default function App() {
       <section className="brand-panel" aria-label="Powertogether">
         <div className="brand-glow"/>
         <div className="brand-content">
-          <div className="team-mark"><div className="lion-mark">P</div></div>
+          <div className="team-mark"><img src="/powertogether-logo.webp" alt="Powertogether" /></div>
           <div className="brand-copy"><p className="eyebrow">TEAM MANAGEMENT PORTAL</p><h1>POWER<br/><span>TOGETHER.</span></h1><p className="brand-description">Unidos pelo jogo.<br/>Movidos pela equipa.</p></div>
           <div className="brand-footer"><span className="footer-line"/><span>EST. 2013&nbsp; · &nbsp;VILA NOVA DE GAIA</span></div>
         </div>
         <div className="court-lines" aria-hidden="true"><span/><span/><span/></div>
       </section>
       <section className="form-panel">
-        <div className="form-topline"><div className="mobile-logo"><span className="brand-monogram">P</span><span>POWERTOGETHER</span></div><span className="secure-label"><ShieldCheck size={15}/> ÁREA RESERVADA</span></div>
+        <div className="form-topline"><div className="mobile-logo"><img src="/powertogether-logo.webp" alt="" /><span>POWERTOGETHER</span></div><span className="secure-label"><ShieldCheck size={15}/> ÁREA RESERVADA</span></div>
         <div className="login-card">
           <div className="welcome-icon"><LockKeyhole size={21}/></div>
           <p className="section-kicker">SEGURANÇA DA CONTA</p>
@@ -165,7 +165,7 @@ export default function App() {
   if (session?.user) {
     return <main className="portal-shell">
       <header className="portal-header">
-        <div className="portal-brand"><div className="brand-monogram">P</div><div><strong>POWERTOGETHER</strong><small>TEAM MANAGEMENT PORTAL</small></div></div>
+        <div className="portal-brand"><img className="portal-logo" src="/powertogether-logo.webp" alt="Powertogether" /><div><strong>POWERTOGETHER</strong><small>TEAM MANAGEMENT PORTAL</small></div></div>
         <div className="portal-user"><span className="avatar">{(session.user.name || session.user.email || "A").slice(0,1).toUpperCase()}</span><div><strong>{session.user.name || "Utilizador"}</strong><small>{session.user.email}</small></div><button className="icon-action" onClick={handleSignOut} title="Terminar sessão"><LogOut size={18}/></button></div>
       </header>
       <section className="portal-welcome"><p className="section-kicker">ÁREA DE GESTÃO</p><h1>Bem-vindo ao portal.</h1><p>O espaço central de gestão da equipa Powertogether.</p></section>
@@ -182,14 +182,14 @@ export default function App() {
     <section className="brand-panel" aria-label="Powertogether">
       <div className="brand-glow"/>
       <div className="brand-content">
-        <div className="team-mark"><div className="lion-mark">P</div></div>
+        <div className="team-mark"><img src="/powertogether-logo.webp" alt="Powertogether" /></div>
         <div className="brand-copy"><p className="eyebrow">TEAM MANAGEMENT PORTAL</p><h1>POWER<br/><span>TOGETHER.</span></h1><p className="brand-description">Unidos pelo jogo.<br/>Movidos pela equipa.</p></div>
         <div className="brand-footer"><span className="footer-line"/><span>EST. 2013&nbsp; · &nbsp;VILA NOVA DE GAIA</span></div>
       </div>
       <div className="court-lines" aria-hidden="true"><span/><span/><span/></div>
     </section>
     <section className="form-panel">
-      <div className="form-topline"><div className="mobile-logo"><span className="brand-monogram">P</span><span>POWERTOGETHER</span></div><span className="secure-label"><ShieldCheck size={15}/> ÁREA RESERVADA</span></div>
+      <div className="form-topline"><div className="mobile-logo"><img src="/powertogether-logo.webp" alt="" /><span>POWERTOGETHER</span></div><span className="secure-label"><ShieldCheck size={15}/> ÁREA RESERVADA</span></div>
       <div className="login-card">
         <div className="welcome-icon"><LockKeyhole size={21}/></div>
         <p className="section-kicker">BEM-VINDO DE VOLTA</p><h2>Iniciar sessão</h2>
