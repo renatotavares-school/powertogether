@@ -18,7 +18,7 @@ const resources = {
   "season-age-groups": { table: "season_age_groups", columns: ["season_id","age_group_id","head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id","registration_fee","monthly_fee","monthly_enabled","billing_start_month","billing_end_month"], required: ["season_id","age_group_id"] },
   registrations: { table: "athlete_registrations", columns: ["athlete_id","season_id","age_group_id","status","registration_exempt","monthly_exempt","exemption_reason","notes"], required: ["athlete_id","season_id","age_group_id"] },
   "document-types": { table: "required_documents", columns: ["name","description","is_required","requires_expiry","active"], required: ["name"] },
-  documents: { table: "athlete_documents", columns: ["registration_id","document_type_id","status","file_key","file_name","submitted_at","validated_at","expiry_date","notes"], required: ["registration_id","document_type_id"] },
+  documents: { table: "athlete_documents", columns: ["registration_id","document_type_id","status","file_key","file_name","submitted_at","validated_at","expiry_date","notes","ignored"], required: ["registration_id","document_type_id"] },
 } as const;
 
 function json(data: unknown, status = 200) {
@@ -81,7 +81,7 @@ export const onRequest = async ({request,env}:Context) => {
       } else if (resource==="documents") {
         result=await sql.query("SELECT d.*, dt.name AS document_type_name, a.first_name || ' ' || a.last_name AS athlete_name, s.name AS season_name, g.name AS age_group_name FROM public.athlete_documents d JOIN public.required_documents dt ON dt.id=d.document_type_id JOIN public.athlete_registrations r ON r.id=d.registration_id JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id ORDER BY a.last_name, a.first_name, dt.name");
       } else if (resource==="registrations") {
-        result=await sql.query("SELECT r.*, a.first_name || ' ' || a.last_name AS athlete_name, s.name AS season_name, g.name AS age_group_name FROM public.athlete_registrations r JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id ORDER BY s.name DESC, a.last_name, a.first_name");
+        result=await sql.query("SELECT r.*, a.first_name || ' ' || a.last_name AS athlete_name, s.name AS season_name, g.name AS age_group_name, CASE WHEN EXISTS (SELECT 1 FROM public.required_documents dt LEFT JOIN public.athlete_documents d ON d.document_type_id=dt.id AND d.registration_id=r.id WHERE dt.name='Exame médico-desportivo' AND dt.active=true AND (d.id IS NULL OR (d.ignored=false AND d.status NOT IN ('submitted','validated')))) THEN 'red' WHEN EXISTS (SELECT 1 FROM public.required_documents dt LEFT JOIN public.athlete_documents d ON d.document_type_id=dt.id AND d.registration_id=r.id WHERE dt.active=true AND d.ignored=false AND (d.id IS NULL OR d.status NOT IN ('submitted','validated'))) THEN 'yellow' ELSE 'green' END AS document_status FROM public.athlete_registrations r JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id ORDER BY s.name DESC, a.last_name, a.first_name");
       } else {
         result=await sql.query(`SELECT * FROM public.${config.table} ORDER BY name`);
       }
