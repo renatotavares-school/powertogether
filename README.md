@@ -5,12 +5,13 @@ Portal de gestão desportiva da equipa Powertogether.
 ## Stack
 - React + TypeScript + Vite
 - Interface inspirada no SAP Fiori
-- Neon PostgreSQL (backend/persistência a configurar)
-- Cloudflare (deployment a configurar)
+- Neon PostgreSQL 17 + Neon Managed Auth (Better Auth)
+- Cloudflare Pages
 
 ## Desenvolvimento local
 ```bash
 npm install
+cp .env.example .env
 npm run dev
 ```
 
@@ -19,12 +20,23 @@ npm run dev
 npm run build
 ```
 
+## Cloudflare Pages
+- Framework preset: Vite
+- Build command: `npm run build`
+- Build output directory: `dist`
+- Root directory: `/`
+- SPA fallback: `public/_redirects`
+
+A variável pública `VITE_NEON_AUTH_URL` está configurada como fallback em `src/lib/auth.ts`. Pode também ser definida nas variáveis de ambiente do Cloudflare Pages.
+
 ## Estado
 - [x] Estrutura inicial da aplicação
-- [x] Ecrã de login responsivo
-- [ ] Autenticação real e gestão de sessões
-- [ ] Integração Neon PostgreSQL
-- [ ] Perfis e permissões
-- [ ] Deployment Cloudflare
-
-O formulário de login ainda é apenas visual; não existem credenciais funcionais nesta versão.
+- [x] Login com Neon Managed Auth
+- [x] Sessões e logout
+- [x] Registo público desativado
+- [x] Layout inicial da área privada
+- [ ] Criar conta do administrador
+- [ ] Validar login real em produção
+- [ ] Configurar domínio de produção no Neon Auth
+- [ ] Deployment Cloudflare Pages
+- [ ] Integrar logótipo oficial como asset
