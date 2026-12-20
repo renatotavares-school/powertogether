@@ -199,7 +199,7 @@ export default function App() {
           <div className="input-wrap"><Mail size={18}/><input id="identifier" type="email" autoComplete="username" placeholder="O teu endereço de email" value={identifier} onChange={e=>{setIdentifier(e.target.value);setError("");}} required/></div>
           <div className="password-label"><label htmlFor="password">Password</label><button className="text-button" type="button" onClick={handleForgotPassword}>Esqueceste-te da password?</button></div>
           <div className="input-wrap"><LockKeyhole size={18}/><input id="password" type={showPassword?"text":"password"} autoComplete="current-password" placeholder="Introduz a tua password" value={password} onChange={e=>{setPassword(e.target.value);setError("");}} required/><button className="visibility-button" type="button" aria-label={showPassword?"Ocultar password":"Mostrar password"} onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
-          <label className="remember-row"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/><span className="custom-check"/><span>Manter sessão iniciada</span></label>
+          <label className="remember-row"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/><span className="custom-check"/><span>Manter sessão iniciada neste equipamento</span></label>
           {error && <div className="error-message" role="alert">{error}</div>}
           <button className="submit-button" type="submit" disabled={busy}>{busy?"A entrar...": "Entrar"} <span>→</span></button>
         </form>
