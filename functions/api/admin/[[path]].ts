@@ -192,6 +192,9 @@ export const onRequest = async ({request,env}:Context) => {
         if(row.gender&&!["F","M","Other"].includes(String(row.gender))){errors.push({row:index+2,message:"Género inválido (F, M ou Other)."});continue;}
         const birthDate=row.birth_date?String(row.birth_date):null;
         if(birthDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(birthDate)){errors.push({row:index+2,message:"Data de nascimento inválida; utiliza DD/MM/AAAA no Excel."});continue;}
+        if(birthDate){const parsed=new Date(birthDate+"T00:00:00Z");if(Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==birthDate){errors.push({row:index+2,message:"Data de nascimento inválida."});continue;}}
+        const duplicate=await sql.query("SELECT id FROM public.athletes WHERE lower(first_name)=lower($1) AND lower(last_name)=lower($2) AND birth_date IS NOT DISTINCT FROM $3::date LIMIT 1",[first,last,birthDate]);
+        if(duplicate.length){errors.push({row:index+2,message:"Já existe um atleta com o mesmo nome e data de nascimento."});continue;}
         const status=row.status?String(row.status):"active";
         if(!["active","inactive"].includes(status)){errors.push({row:index+2,message:"Estado inválido (active ou inactive)."});continue;}
         const result=await sql.query("INSERT INTO public.athletes (first_name,last_name,birth_date,gender,license_number,inatel_number,email,phone,guardian_name,guardian_email,guardian_phone,status,notes) VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id,first_name,last_name",[first,last,birthDate,row.gender||null,row.license_number||null,row.inatel_number||null,email||null,phone||null,row.guardian_name||null,guardianEmail||null,guardianPhone||null,status,row.notes||null]);
