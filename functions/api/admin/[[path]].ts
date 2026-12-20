@@ -45,6 +45,33 @@ export const onRequest = async ({request,env}:Context) => {
   const resource=parts[2] as keyof typeof resources;
   const id=parts[3];
   const config=resources[resource];
+  if (resource==="access-requests") {
+    try {
+      if (request.method==="GET") {
+        const pending=await sql.query(`SELECT u.user_id,u.role,u.status,u.athlete_id,u.staff_id,u.phone,u.created_at,n.name,n.email,a.first_name AS athlete_first_name,a.last_name AS athlete_last_name,s.first_name AS staff_first_name,s.last_name AS staff_last_name,s.role_title FROM public.app_users u LEFT JOIN neon_auth."user" n ON n.id=u.user_id LEFT JOIN public.athletes a ON a.id=u.athlete_id LEFT JOIN public.staff s ON s.id=u.staff_id WHERE u.status='pending' ORDER BY u.created_at ASC`);
+        return json(pending);
+      }
+      if (request.method==="POST") {
+        const body=await request.json() as {user_id?:string;role?:string};
+        const allowed=["director_general","sports_director","coach","athlete"];
+        if(!body.user_id||!body.role||!allowed.includes(body.role)) return json({error:"Seleciona o perfil a atribuir."},400);
+        const found=await sql.query("SELECT athlete_id,staff_id,status FROM public.app_users WHERE user_id=$1::uuid",[body.user_id]);
+        if(!found.length||found[0].status!=="pending") return json({error:"Este pedido já foi tratado ou não existe."},404);
+        if(body.role==="athlete"&&!found[0].athlete_id) return json({error:"A conta não está associada a um atleta."},400);
+        if(["coach","sports_director"].includes(body.role)) {
+          if(!found[0].staff_id) return json({error:"A conta não está associada a um elemento do staff."},400);
+          const staffRow=await sql.query("SELECT role_title,status FROM public.staff WHERE id=$1::uuid",[found[0].staff_id]);
+          const expected=body.role==="coach"?"Treinador":"Diretor Desportivo";
+          if(!staffRow.length||staffRow[0].status!=="active"||staffRow[0].role_title!==expected) return json({error:"A função selecionada não corresponde ao registo de staff associado."},400);
+        }
+        const updated=await sql.query("UPDATE public.app_users SET role=$1,status='approved',approved_by=$2::uuid,approved_at=now() WHERE user_id=$3::uuid AND status='pending' RETURNING user_id,role,status",[body.role,userId,body.user_id]);
+        return json(updated[0]||{error:"O pedido já foi tratado."},updated.length?200:409);
+      }
+      return json({error:"Método não permitido."},405);
+    } catch(error) {
+      return json({error:error instanceof Error?error.message:"Erro ao processar pedidos de acesso."},500);
+    }
+  }
   if (!config && !["document-upload-url","document-download","access-requests"].includes(resource)) return json({error:"Recurso não encontrado."},404);
 
   try {
