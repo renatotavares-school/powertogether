@@ -125,10 +125,9 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut }: P
   }
 
   const filtered = rows.filter(row => JSON.stringify(row).toLocaleLowerCase("pt-PT").includes(query.toLocaleLowerCase("pt-PT")));
-  const titleFor = (row: Row) => String(row.name || [row.first_name,row.last_name].filter(Boolean).join(" ") || "Registo");
   const labelFor = (field: Field, value: unknown) => {
-    if (field.key === "season_id") return seasons.find(x=>x.id===value)?.name || "—";
-    if (field.key === "age_group_id") return groups.find(x=>x.id===value)?.name || "—";
+    if (field.key === "season_id") return displayValue(seasons.find(x=>x.id===value)?.name);
+    if (field.key === "age_group_id") return displayValue(groups.find(x=>x.id===value)?.name);
     if (field.key === "status") return value === "active" ? "Ativo" : value === "inactive" ? "Inativo" : value === "planned" ? "Planeada" : value === "closed" ? "Encerrada" : displayValue(value);
     return displayValue(value);
   };
