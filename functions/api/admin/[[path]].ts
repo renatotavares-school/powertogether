@@ -64,32 +64,65 @@ export const onRequest = async ({request,env}:Context) => {
         if(!rows.length||!rows[0].smtp_password_encrypted)return json({error:"Guarda primeiro as credenciais SMTP."},400);
         if(!env.SMTP_ENCRYPTION_KEY)return json({error:"O secret SMTP_ENCRYPTION_KEY não está configurado no Cloudflare."},503);
         const row=rows[0];
+        let stage="desencriptação das credenciais";
+        let socket: ReturnType<typeof connect> | undefined;
         try{
           const packed=Uint8Array.from(atob(String(row.smtp_password_encrypted)),ch=>ch.charCodeAt(0));
           const keyMaterial=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.SMTP_ENCRYPTION_KEY));
           const key=await crypto.subtle.importKey("raw",keyMaterial,{name:"AES-GCM"},false,["decrypt"]);
           const passwordBytes=await crypto.subtle.decrypt({name:"AES-GCM",iv:packed.slice(0,12)},key,packed.slice(12));
           const password=new TextDecoder().decode(passwordBytes);
-          let socket=connect({hostname:String(row.smtp_host),port:Number(row.smtp_port)},{secureTransport:row.smtp_security==="tls"?"on":"starttls"});
-          await socket.opened;
+          stage="abertura da ligação TCP";
+          socket=connect({hostname:String(row.smtp_host),port:Number(row.smtp_port)},{secureTransport:row.smtp_security==="tls"?"on":"starttls"});
+          let openTimer:ReturnType<typeof setTimeout>|undefined;
+          await Promise.race([socket.opened,new Promise<never>((_,reject)=>{openTimer=setTimeout(()=>reject(new Error("Tempo limite ao abrir a ligação TCP.")),12000);})]).finally(()=>{if(openTimer)clearTimeout(openTimer);});
           let reader=socket.readable.getReader();let writer=socket.writable.getWriter();let buffer="";
-          const readResponse=async()=>{let response="";while(true){let timer:ReturnType<typeof setTimeout>|undefined;const chunk=await Promise.race([reader.read(),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error("Tempo limite excedido ao aguardar resposta do servidor SMTP.")),12000);})]).finally(()=>{if(timer)clearTimeout(timer);});if(chunk.done)throw new Error("O servidor SMTP fechou a ligação.");buffer+=new TextDecoder().decode(chunk.value);const idx=buffer.indexOf("\r\n");if(idx<0)continue;const line=buffer.slice(0,idx);buffer=buffer.slice(idx+2);response+=line+"\n";if(/^\d{3} /.test(line))return response;if(!/^\d{3}-/.test(line))throw new Error("Resposta SMTP inválida: "+line);}};
+          const readResponse=async()=>{
+            let response="";
+            while(true){
+              const idx=buffer.indexOf("\r\n");
+              if(idx>=0){
+                const line=buffer.slice(0,idx);buffer=buffer.slice(idx+2);response+=line+"\n";
+                if(/^\\d{3} /.test(line))return response;
+                if(!/^\\d{3}-/.test(line))throw new Error("Resposta SMTP inválida: "+line);
+                continue;
+              }
+              let timer:ReturnType<typeof setTimeout>|undefined;
+              const chunk=await Promise.race([reader.read(),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error("Tempo limite ao aguardar resposta do servidor SMTP.")),12000);})]).finally(()=>{if(timer)clearTimeout(timer);});
+              if(chunk.done)throw new Error("O servidor SMTP fechou a ligação.");
+              buffer+=new TextDecoder().decode(chunk.value);
+            }
+          };
           const send=async(command:string)=>{await writer.write(new TextEncoder().encode(command+"\r\n"));return readResponse();};
           const expect=(response:string,codes:number[])=>{const code=Number(response.slice(0,3));if(!codes.includes(code))throw new Error("SMTP "+response.trim().replace(/\n/g," "));};
+          stage="saudação inicial do Gmail (220)";
           expect(await readResponse(),[220]);
+          stage="EHLO inicial";
           expect(await send("EHLO powertogether.pages.dev"),[250]);
           if(row.smtp_security==="starttls"){
-            const ehlo=await send("STARTTLS");expect(ehlo,[220]);
-            reader.releaseLock();writer.releaseLock();socket=socket.startTls();await socket.opened;reader=socket.readable.getReader();writer=socket.writable.getWriter();buffer="";
+            stage="negociação STARTTLS";
+            expect(await send("STARTTLS"),[220]);
+            reader.releaseLock();writer.releaseLock();
+            stage="estabelecimento TLS";
+            socket=socket.startTls();
+            let tlsTimer:ReturnType<typeof setTimeout>|undefined;
+            await Promise.race([socket.opened,new Promise<never>((_,reject)=>{tlsTimer=setTimeout(()=>reject(new Error("Tempo limite ao estabelecer TLS.")),12000);})]).finally(()=>{if(tlsTimer)clearTimeout(tlsTimer);});
+            reader=socket.readable.getReader();writer=socket.writable.getWriter();buffer="";
+            stage="EHLO após STARTTLS";
             expect(await send("EHLO powertogether.pages.dev"),[250]);
           }
+          stage="início da autenticação";
           expect(await send("AUTH LOGIN"),[334]);
+          stage="validação do utilizador Gmail";
           expect(await send(btoa(String(row.smtp_username))),[334]);
+          stage="validação da palavra-passe Gmail";
           expect(await send(btoa(password)),[235]);
+          stage="encerramento da sessão SMTP";
           try{await send("QUIT");}catch{}
           await reader.cancel().catch(()=>{});await writer.close().catch(()=>{});await socket.close();
           return json({success:true,message:"Autenticação SMTP efetuada com sucesso."});
-        }catch(error){return json({error:error instanceof Error?error.message:"Não foi possível autenticar no servidor SMTP."},502);}
+
+        }catch(error){if(socket){try{await socket.close();}catch{}}const detail=error instanceof Error?error.message:"Erro desconhecido.";return json({error:"Falha na fase "+stage+": "+detail},502);}
       }
       if(request.method==="PUT"){
         const body=await request.json() as {smtp_host?:string;smtp_port?:number;smtp_security?:string;sender_name?:string;sender_email?:string;smtp_username?:string;smtp_password?:string};
