@@ -1,7 +1,9 @@
 import { neon } from "@neondatabase/serverless";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-interface Env { DATABASE_URL: string }
+interface Env { DATABASE_URL: string; AWS_REGION:string; AWS_ENDPOINT_URL_S3:string; AWS_ACCESS_KEY_ID:string; AWS_SECRET_ACCESS_KEY:string }
 interface Context { request: Request; env: Env }
 const authBase = "https://ep-patient-violet-bh2250ac.neonauth.c-10.eu-central-1.aws.neon.tech/powertogether/auth";
 const jwks = createRemoteJWKSet(new URL(authBase + "/.well-known/jwks.json"));
@@ -30,27 +32,42 @@ export const onRequest=async({request,env}:Context)=>{
   const scopeParams=isDirector?[account.staff_id]:[];
   if(isDirector&&!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
   try{
+    if(resource==="catalog-image-upload-url"&&request.method==="POST"){
+      if(!canManageCatalog)return json({error:"Não tens permissões para carregar imagens do catálogo."},403);
+      if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de imagens não está configurado."},503);
+      const body=await request.json() as {season_id?:string;file_name?:string;content_type?:string};
+      if(!body.season_id||!body.file_name||!body.content_type)return json({error:"Faltam dados da imagem."},400);
+      if(!["image/jpeg","image/png","image/webp"].includes(body.content_type))return json({error:"Formato não permitido. Utiliza JPG, PNG ou WEBP."},400);
+      const season=await sql.query("SELECT id FROM public.seasons WHERE id=$1::uuid",[body.season_id]);
+      if(!season.length)return json({error:"Época não encontrada."},404);
+      const safeName=body.file_name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);
+      const key=`equipment-catalog/${body.season_id}/${crypto.randomUUID()}-${safeName}`;
+      const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+      const upload_url=await getSignedUrl(s3,new PutObjectCommand({Bucket:"powertogether-documents",Key:key,ContentType:body.content_type}),{expiresIn:300});
+      return json({upload_url,file_key:key,headers:{"Content-Type":body.content_type}});
+    }
     if(resource==="catalog"){
       if(request.method==="GET"){
         const rows=isDirector
           ?await sql.query("SELECT ec.*,s.name AS season_name FROM public.equipment_catalog ec JOIN public.seasons s ON s.id=ec.season_id JOIN public.season_age_groups sag ON sag.season_id=ec.season_id WHERE true"+scopeFilter+" GROUP BY ec.id,s.name ORDER BY s.name DESC,ec.name",scopeParams)
           :await sql.query("SELECT ec.*,s.name AS season_name FROM public.equipment_catalog ec JOIN public.seasons s ON s.id=ec.season_id ORDER BY s.name DESC,ec.name");
         const seasons=isDirector?await sql.query("SELECT DISTINCT s.id,s.name,s.status FROM public.seasons s JOIN public.season_age_groups sag ON sag.season_id=s.id WHERE (sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid) ORDER BY s.name DESC",[account.staff_id]):await sql.query("SELECT id,name,status FROM public.seasons ORDER BY name DESC");
-        return json({items:rows,seasons,can_manage:canManageCatalog});
+        const items=await Promise.all(rows.map(async(row:any)=>{let image_url:string|null=null;if(row.image_file_key&&env.AWS_ACCESS_KEY_ID&&env.AWS_SECRET_ACCESS_KEY&&env.AWS_ENDPOINT_URL_S3&&env.AWS_REGION){const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});image_url=await getSignedUrl(s3,new GetObjectCommand({Bucket:"powertogether-documents",Key:String(row.image_file_key)}),{expiresIn:3600});}return {...row,image_url};}));
+        return json({items,seasons,can_manage:canManageCatalog});
       }
       if(!canManageCatalog)return json({error:"Só o Administrador, Diretor Geral ou Tesoureiro pode gerir o catálogo."},403);
       if(request.method==="POST"||request.method==="PUT"){
-        const body=await request.json() as {season_id?:string;sku?:string;name?:string;category?:string;description?:string;sizes?:string[];unit_price?:number|string;customizable?:boolean;personalization_fields?:string[];active?:boolean};
+        const body=await request.json() as {season_id?:string;sku?:string;name?:string;category?:string;description?:string;sizes?:string[];unit_price?:number|string;customizable?:boolean;personalization_fields?:string[];active?:boolean;image_file_key?:string|null};
         const seasonId=String(body.season_id||""),name=String(body.name||"").trim(),price=Number(body.unit_price);
         if(!seasonId||!name||!Number.isFinite(price)||price<0)return json({error:"Indica a época, o nome do artigo e um preço válido."},400);
         const sizes=Array.isArray(body.sizes)?body.sizes.map(x=>String(x).trim()).filter(Boolean):[];
         const fields=Array.isArray(body.personalization_fields)?body.personalization_fields.map(x=>String(x).trim()).filter(Boolean):[];
         if(request.method==="POST"){
-          const created=await sql.query("INSERT INTO public.equipment_catalog(season_id,sku,name,category,description,sizes,unit_price,customizable,personalization_fields,active) VALUES($1::uuid,NULLIF($2,''),$3,$4,$5,$6::text[],$7,$8,$9::text[],$10) RETURNING *",[seasonId,String(body.sku||"").trim(),name,String(body.category||"other"),String(body.description||"").trim()||null,sizes,price,Boolean(body.customizable),fields,body.active!==false]);
+          const created=await sql.query("INSERT INTO public.equipment_catalog(season_id,sku,name,category,description,sizes,unit_price,customizable,personalization_fields,active,image_file_key) VALUES($1::uuid,NULLIF($2,''),$3,$4,$5,$6::text[],$7,$8,$9::text[],$10,$11) RETURNING *",[seasonId,String(body.sku||"").trim(),name,String(body.category||"other"),String(body.description||"").trim()||null,sizes,price,Boolean(body.customizable),fields,body.active!==false,body.image_file_key||null]);
           return json(created[0],201);
         }
         if(!id)return json({error:"Identificador do artigo em falta."},400);
-        const updated=await sql.query("UPDATE public.equipment_catalog SET season_id=$1::uuid,sku=NULLIF($2,''),name=$3,category=$4,description=$5,sizes=$6::text[],unit_price=$7,customizable=$8,personalization_fields=$9::text[],active=$10,updated_at=now() WHERE id=$11::uuid RETURNING *",[seasonId,String(body.sku||"").trim(),name,String(body.category||"other"),String(body.description||"").trim()||null,sizes,price,Boolean(body.customizable),fields,body.active!==false,id]);
+        const updated=await sql.query("UPDATE public.equipment_catalog SET season_id=$1::uuid,sku=NULLIF($2,''),name=$3,category=$4,description=$5,sizes=$6::text[],unit_price=$7,customizable=$8,personalization_fields=$9::text[],active=$10,image_file_key=$11,updated_at=now() WHERE id=$12::uuid RETURNING *",[seasonId,String(body.sku||"").trim(),name,String(body.category||"other"),String(body.description||"").trim()||null,sizes,price,Boolean(body.customizable),fields,body.active!==false,body.image_file_key||null,id]);
         return updated.length?json(updated[0]):json({error:"Artigo não encontrado."},404);
       }
       if(request.method==="DELETE"){
