@@ -59,7 +59,7 @@ function displayValue(value: unknown) {
 export default function AdminPortal({ token, userName, userEmail, onSignOut, financeOnly=false }: Props) {
   const [active,setActive]=useState<"dashboard"|"access-requests"|"finance"|"equipment"|"email-settings"|ModuleKey>(financeOnly?"finance":"dashboard");
   const [pendingRequests,setPendingRequests]=useState<Row[]>([]);
-  const [finance,setFinance]=useState<{associations:Row[];charges:Row[];athletes:Row[];totals:Record<string,unknown>;payments:Row[];can_delete_charges?:boolean}>({associations:[],charges:[],athletes:[],totals:{},payments:[],can_delete_charges:false});
+  const [finance,setFinance]=useState<{associations:Row[];charges:Row[];athletes:Row[];totals:Record<string,unknown>;payments:Row[];can_delete_charges?:boolean;payment_disclaimer?:string}>({associations:[],charges:[],athletes:[],totals:{},payments:[],can_delete_charges:false});
   const [financeOutstanding,setFinanceOutstanding]=useState(0); const [financeAssociation,setFinanceAssociation]=useState(""); const [financeSeason,setFinanceSeason]=useState(""); const [financeGroup,setFinanceGroup]=useState("");
   const [financeSearch,setFinanceSearch]=useState("");
   const [emailSettings,setEmailSettings]=useState({smtp_host:"smtp.gmail.com",smtp_port:"587",smtp_security:"starttls",sender_name:"Powertogether",sender_email:"",smtp_username:"",smtp_password:"",password_configured:false});
@@ -177,7 +177,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     const greeting=String(row.guardian_name||"").trim()?("Exmo.(a) Sr.(a) "+String(row.guardian_name).trim()+","):"Exmo.(a) Encarregado(a) de Educação,";
     setDebtNoticeRecipient(recipient);
     setDebtNoticeSubject("Powertogether - Valores em dívida época "+String(row.season_name||""));
-    setDebtNoticeMessage(greeting+"\n\nVerificámos que existem valores vencidos por regularizar relativos à participação de "+String(row.athlete_name||"")+" no Powertogether, na época "+String(row.season_name||"")+".\n\nDetalhe dos valores em dívida:\n"+lines+"\n\nTotal de valores em dívida: "+money(total)+"\n\nSolicitamos que proceda à regularização dos valores indicados. Caso já tenha efetuado o pagamento, agradecemos que desconsidere esta notificação e que nos envie o respetivo comprovativo.\n\nCom os melhores cumprimentos,\nPowertogether");
+    setDebtNoticeMessage(greeting+"\n\nVerificámos que existem valores vencidos por regularizar relativos à participação de "+String(row.athlete_name||"")+" no Powertogether, na época "+String(row.season_name||"")+".\n\nDetalhe dos valores em dívida:\n"+lines+"\n\nTotal de valores em dívida: "+money(total)+"\n\nSolicitamos que proceda à regularização dos valores indicados. Caso já tenha efetuado o pagamento, agradecemos que desconsidere esta notificação e que nos envie o respetivo comprovativo.\n\nCom os melhores cumprimentos,\nPowertogether"+(String(finance.payment_disclaimer||"").trim()?"\n\n"+String(finance.payment_disclaimer).trim():""));
     setDebtNoticeOpen(true);
   }
   async function sendDebtNotice(){
