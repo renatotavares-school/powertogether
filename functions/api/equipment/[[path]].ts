@@ -150,7 +150,7 @@ export const onRequest=async({request,env}:Context)=>{
         if(body.action==="status"){
           if(!["admin","director_general","sports_director"].includes(role))return json({error:"Não tens permissões para atualizar o estado do pedido."},403);
           const next=String(body.status||"");
-          const allowed:Record<string,string[]>={approved:["preparing","cancelled"],preparing:["ready","cancelled"],ready:["delivered","cancelled"]};
+          const allowed:Record<string,string[]>={approved:["ordered","cancelled"],ordered:["ready","cancelled"],ready:["cancelled"]};
           if(!(allowed[String(order.status)]||[]).includes(next))return json({error:"Transição de estado não permitida."},409);
           const updated=await sql.query("UPDATE public.equipment_orders SET status=$2,updated_at=now() WHERE id=$1::uuid RETURNING *",[id,next]);
           return json(updated[0]);
