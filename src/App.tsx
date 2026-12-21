@@ -39,9 +39,11 @@ export default function App() {
     if (!session?.user) { setProfile(null); setActiveArea(null); return; }
     let cancelled = false;
     setProfileLoading(true);
-    authClient.getJWTToken().then(token => {
-      if (!token) throw new Error("A sessão expirou. Inicia sessão novamente.");
-      return fetch("/api/access-request", { headers: { Authorization: `Bearer ${token}` } });
+    authClient.getSession().then(({ data }) => {
+      const current = data as UserSession;
+      const accessToken = current?.session?.access_token || current?.session?.token || "";
+      if (!accessToken) throw new Error("A sessão expirou. Inicia sessão novamente.");
+      return fetch("/api/access-request", { headers: { Authorization: `Bearer ${accessToken}` } });
     })
       .then(async response => {
         if (!response.ok) throw new Error("Não foi possível carregar os perfis da conta.");
