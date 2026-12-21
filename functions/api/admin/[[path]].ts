@@ -3,7 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-interface Env { DATABASE_URL: string; AWS_ACCESS_KEY_ID?: string; AWS_SECRET_ACCESS_KEY?: string; AWS_ENDPOINT_URL_S3?: string; AWS_REGION?: string }
+interface Env { DATABASE_URL: string; SMTP_ENCRYPTION_KEY?: string; AWS_ACCESS_KEY_ID?: string; AWS_SECRET_ACCESS_KEY?: string; AWS_ENDPOINT_URL_S3?: string; AWS_REGION?: string }
 interface Context { request: Request; env: Env }
 
 const authBase = "https://ep-patient-violet-bh2250ac.neonauth.c-10.eu-central-1.aws.neon.tech/powertogether/auth";
@@ -50,6 +50,36 @@ export const onRequest = async ({request,env}:Context) => {
     if(!isFinanceManager)return json({error:"Não tens permissões para gerir a área financeira."},403);
   } else if(account.role!=="admin" && !(resource==="registrations" && request.method==="GET" && ["director_general","sports_director","coach"].includes(String(account.role)))) {
     return json({error:"Não tens permissões de administrador."},403);
+  }
+  if(resource==="email-settings"){
+    if(account.role!=="admin")return json({error:"Apenas o administrador pode configurar o serviço de email."},403);
+    try{
+      if(request.method==="GET"){
+        const rows=await sql.query("SELECT smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,updated_at,(smtp_password_encrypted IS NOT NULL) AS password_configured FROM public.email_settings WHERE id=1");
+        return json(rows[0]||{smtp_host:"smtp.gmail.com",smtp_port:587,smtp_security:"starttls",sender_name:"Powertogether",sender_email:"",smtp_username:"",password_configured:false});
+      }
+      if(request.method==="PUT"){
+        const body=await request.json() as {smtp_host?:string;smtp_port?:number;smtp_security?:string;sender_name?:string;sender_email?:string;smtp_username?:string;smtp_password?:string};
+        const host=String(body.smtp_host||"").trim(),sender=String(body.sender_email||"").trim(),username=String(body.smtp_username||"").trim();
+        const port=Number(body.smtp_port),security=String(body.smtp_security||"");
+        if(!host||!Number.isInteger(port)||port<1||port>65535||!["starttls","tls"].includes(security)||!String(body.sender_name||"").trim()||!/^\S+@\S+\.\S+$/.test(sender)||!/^\S+@\S+\.\S+$/.test(username))return json({error:"Confirma o servidor, a porta, a segurança e os endereços de email."},400);
+        if(!env.SMTP_ENCRYPTION_KEY)return json({error:"Falta configurar o secret SMTP_ENCRYPTION_KEY no Cloudflare antes de guardar as credenciais."},503);
+        const existing=await sql.query("SELECT smtp_password_encrypted FROM public.email_settings WHERE id=1");
+        let encrypted=String(existing[0]?.smtp_password_encrypted||"");
+        if(body.smtp_password){
+          const keyMaterial=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.SMTP_ENCRYPTION_KEY));
+          const key=await crypto.subtle.importKey("raw",keyMaterial,{name:"AES-GCM"},false,["encrypt"]);
+          const iv=crypto.getRandomValues(new Uint8Array(12));
+          const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(body.smtp_password));
+          const bytes=new Uint8Array(iv.length+cipher.byteLength);bytes.set(iv);bytes.set(new Uint8Array(cipher),iv.length);
+          encrypted=btoa(String.fromCharCode(...bytes));
+        }
+        if(!encrypted)return json({error:"Introduz a palavra-passe de aplicação do Gmail."},400);
+        const saved=await sql.query("INSERT INTO public.email_settings(id,smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,smtp_password_encrypted,updated_by,updated_at) VALUES(1,$1,$2,$3,$4,$5,$6,$7,$8::uuid,now()) ON CONFLICT(id) DO UPDATE SET smtp_host=EXCLUDED.smtp_host,smtp_port=EXCLUDED.smtp_port,smtp_security=EXCLUDED.smtp_security,sender_name=EXCLUDED.sender_name,sender_email=EXCLUDED.sender_email,smtp_username=EXCLUDED.smtp_username,smtp_password_encrypted=EXCLUDED.smtp_password_encrypted,updated_by=EXCLUDED.updated_by,updated_at=now() RETURNING smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,updated_at,true AS password_configured",[host,port,security,String(body.sender_name).trim(),sender,username,encrypted,userId]);
+        return json(saved[0]);
+      }
+      return json({error:"Método não permitido."},405);
+    }catch(error){return json({error:error instanceof Error?error.message:"Erro ao guardar as configurações de email."},500);}
   }
   if (resource==="access-requests") {
     try {
