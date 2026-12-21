@@ -145,7 +145,9 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       const activeSeason=scopes.find((x:Row)=>x.season_status==="active");
       const effectiveSeason=competitionSeasonFilter||String(activeSeason?.season_id||"");
       if(!competitionSeasonFilter&&effectiveSeason)setCompetitionSeasonFilter(effectiveSeason);
-      const selected=list.find((x:Row)=>String(x.id)===selectedCompetitionId)||list[0];
+      const visibleSeason=effectiveSeason||"*";
+      const seasonCompetitions=list.filter((x:Row)=>visibleSeason==="*"||String(x.season_id)===visibleSeason);
+      const selected=seasonCompetitions.find((x:Row)=>String(x.id)===selectedCompetitionId)||seasonCompetitions[0];
       if(selected){setSelectedCompetitionId(String(selected.id));const games=await request("competition-games?competition_id="+encodeURIComponent(String(selected.id)));setCompetitionGames(games);}
       else{setSelectedCompetitionId("");setCompetitionGames([]);}
     }catch(e){setError(e instanceof Error?e.message:"Erro ao carregar competições.");}
