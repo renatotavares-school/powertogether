@@ -148,14 +148,16 @@ export const onRequest = async ({request,env}:Context) => {
             if(open.length!==ids.length)return json({error:"Um ou mais meses selecionados não são válidos ou já estão pagos."},400);
             let remaining=Number(body.amount);for(const charge of open){const part=Math.min(remaining,Number(charge.balance));if(part>0){allocations.push({charge_id:String(charge.id),amount:part});remaining-=part;}if(remaining<=0.001)break;}
             if(remaining>0.001)return json({error:"O valor excede o saldo dos meses selecionados."},400);
-          }else if(body.charge_type==="equipment"){
+          }else if(body.charge_type==="equipment"||body.charge_type==="equipment_deposit"){
+            const chargeType=body.charge_type;
+            const label=chargeType==="equipment_deposit"?"Caução equipamento":"Equipamento";
             if(body.equipment_charge_id){
-              const existing=await sql.query(`SELECT fc.id,fc.amount-COALESCE(SUM(pa.amount),0)::numeric AS balance FROM public.financial_charges fc LEFT JOIN public.payment_allocations pa ON pa.charge_id=fc.id WHERE fc.id=$1::uuid AND fc.registration_id=$2::uuid AND fc.charge_type='equipment' GROUP BY fc.id`,[body.equipment_charge_id,body.registration_id]);
-              if(!existing.length||Number(body.amount)>Number(existing[0].balance)+0.001)return json({error:"O pagamento excede o saldo do equipamento."},400);
+              const existing=await sql.query(`SELECT fc.id,fc.amount-COALESCE(SUM(pa.amount),0)::numeric AS balance FROM public.financial_charges fc LEFT JOIN public.payment_allocations pa ON pa.charge_id=fc.id WHERE fc.id=$1::uuid AND fc.registration_id=$2::uuid AND fc.charge_type=$3 GROUP BY fc.id`,[body.equipment_charge_id,body.registration_id,chargeType]);
+              if(!existing.length||Number(body.amount)>Number(existing[0].balance)+0.001)return json({error:"O pagamento excede o saldo da cobrança."},400);
               allocations.push({charge_id:String(existing[0].id),amount:Number(body.amount)});
             }else{
-              if(!Number.isFinite(body.charge_amount)||Number(body.charge_amount)<=0||Number(body.amount)>Number(body.charge_amount)+0.001)return json({error:"Indica o valor total do equipamento e um pagamento até esse valor."},400);
-              const created=await sql.query(`INSERT INTO public.financial_charges(registration_id,charge_type,description,amount,status,due_date) VALUES($1::uuid,'equipment','Equipamento',$2,'open',CURRENT_DATE) RETURNING id`,[body.registration_id,body.charge_amount]);
+              if(!Number.isFinite(body.charge_amount)||Number(body.charge_amount)<=0||Number(body.amount)>Number(body.charge_amount)+0.001)return json({error:"Indica o valor total e um pagamento até esse valor."},400);
+              const created=await sql.query(`INSERT INTO public.financial_charges(registration_id,charge_type,description,amount,status,due_date) VALUES($1::uuid,$2,$3,$4,'open',CURRENT_DATE) RETURNING id`,[body.registration_id,chargeType,label,body.charge_amount]);
               allocations.push({charge_id:String(created[0].id),amount:Number(body.amount)});
             }
           }else return json({error:"Seleciona o tipo de pagamento."},400);
