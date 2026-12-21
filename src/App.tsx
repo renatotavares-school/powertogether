@@ -247,6 +247,7 @@ export default function App() {
     if (profile.role === "sports_director") return <AdminPortal token={accessToken} userName={session.user.name || "Utilizador"} userEmail={session.user.email} onSignOut={handleSignOut} sportsDirector={true} />;
     if (profile.role === "director_general") return <AdminPortal token={accessToken} userName={session.user.name || "Utilizador"} userEmail={session.user.email} onSignOut={handleSignOut} financeOnly={true} />;
     if (profile.role === "treasurer") return <AdminPortal token={accessToken} userName={session.user.name || "Tesoureiro"} userEmail={session.user.email} onSignOut={handleSignOut} financeOnly={true} treasurer={true} />;
+    if (profile.role === "coach") return <AdminPortal token={accessToken} userName={session.user.name || "Treinador"} userEmail={session.user.email} onSignOut={handleSignOut} coach={true} />;
     if (hasAdmin && activeArea === "admin") return <AdminPortal token={accessToken} userName={session.user.name || "Administrador"} userEmail={session.user.email} onSignOut={handleSignOut} />;
     if (hasAdmin) return <AdminPortal token={accessToken} userName={session.user.name || "Administrador"} userEmail={session.user.email} onSignOut={handleSignOut} />;
     if (hasAthlete) return <main className="loading-screen"><h2>Área de Atleta</h2><p>A área de atleta ainda está em desenvolvimento.</p><button className="text-button" onClick={handleSignOut}>Terminar sessão</button></main>;
