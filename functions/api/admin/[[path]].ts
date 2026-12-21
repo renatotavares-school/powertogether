@@ -219,18 +219,41 @@ export const onRequest = async ({request,env}:Context) => {
           if(!authUserId)throw new Error("O Neon criou a conta mas não devolveu o identificador.");
           const role=body.status==="pending"?"pending":body.role;
           await sql.query("INSERT INTO public.app_users(user_id,role,status,staff_id,athlete_id,approved_by,approved_at) VALUES($1::uuid,$2,$3,$4::uuid,$5::uuid,$6::uuid,CASE WHEN $3='approved' THEN now() ELSE NULL END)",[authUserId,role,body.status,staffId,athleteId,userId]);
-          let inviteOk=false;
-          try{
-            const invite=await fetch(authBase+"/api/auth/request-password-reset",{
-              method:"POST",headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({email,redirectTo:"https://powertogether.pages.dev/"})
-            });
-            inviteOk=invite.ok;
-          }catch{}
-          if(!inviteOk){
-            return json({success:true,invitation_sent:false,message:"Conta criada e perfil associado, mas não foi possível enviar o email para definir a password. Usa a opção de recuperação de password depois de confirmares o serviço de email.",user_id:authUserId},201);
+          const settings=await sql.query("SELECT smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,smtp_password_encrypted FROM public.email_settings WHERE id=1");
+          if(!settings.length||!settings[0].smtp_password_encrypted||!env.SMTP_ENCRYPTION_KEY){
+            return json({success:true,invitation_sent:false,message:"Conta criada e perfil associado, mas o SMTP integrado não está configurado. Configura o serviço de email e volta a enviar a comunicação.",user_id:authUserId},201);
           }
-          return json({success:true,invitation_sent:true,user_id:authUserId},201);
+          const cfg=settings[0];let mailSocket:ReturnType<typeof connect>|undefined;let stage="desencriptação das credenciais SMTP";
+          try{
+            const packed=Uint8Array.from(atob(String(cfg.smtp_password_encrypted)),ch=>ch.charCodeAt(0));
+            const keyMaterial=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.SMTP_ENCRYPTION_KEY));
+            const key=await crypto.subtle.importKey("raw",keyMaterial,{name:"AES-GCM"},false,["decrypt"]);
+            const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:packed.slice(0,12)},key,packed.slice(12));
+            const password=new TextDecoder().decode(plain);
+            stage="ligação SMTP";
+            mailSocket=connect({hostname:String(cfg.smtp_host),port:Number(cfg.smtp_port)},{secureTransport:cfg.smtp_security==="tls"?"on":"starttls"});
+            await mailSocket.opened;
+            let reader=mailSocket.readable.getReader(),writer=mailSocket.writable.getWriter(),buffer="";
+            const read=async()=>{let response="";while(true){const idx=buffer.indexOf("\r\n");if(idx>=0){const line=buffer.slice(0,idx);buffer=buffer.slice(idx+2);response+=line+"\n";if(/^\d{3} /.test(line))return response;if(!/^\d{3}-/.test(line))throw new Error("Resposta SMTP inválida: "+line);continue;}const part=await reader.read();if(part.done)throw new Error("Ligação SMTP encerrada.");buffer+=new TextDecoder().decode(part.value);}};
+            const send=async(line:string)=>{await writer.write(new TextEncoder().encode(line+"\r\n"));return read();};
+            const expect=(response:string,codes:number[])=>{if(!codes.includes(Number(response.slice(0,3))))throw new Error(response.trim().replace(/\n/g," "));};
+            stage="saudação SMTP";expect(await read(),[220]);stage="EHLO";expect(await send("EHLO powertogether.pages.dev"),[250]);
+            if(cfg.smtp_security==="starttls"){stage="STARTTLS";expect(await send("STARTTLS"),[220]);reader.releaseLock();writer.releaseLock();mailSocket=mailSocket.startTls();await mailSocket.opened;reader=mailSocket.readable.getReader();writer=mailSocket.writable.getWriter();buffer="";stage="EHLO após TLS";expect(await send("EHLO powertogether.pages.dev"),[250]);}
+            stage="autenticação SMTP";expect(await send("AUTH LOGIN"),[334]);expect(await send(btoa(String(cfg.smtp_username))),[334]);expect(await send(btoa(password)),[235]);
+            stage="destinatário SMTP";expect(await send("MAIL FROM:<"+String(cfg.sender_email)+">"),[250]);expect(await send("RCPT TO:<"+email+">"),[250]);expect(await send("DATA"),[354]);
+            const subject="Powertogether - Acesso ao portal";
+            const body="Olá "+name+",\n\nFoi criada uma conta de acesso ao portal Powertogether com este endereço de email.\n\nPara definires a tua password, abre https://powertogether.pages.dev/ e seleciona «Esqueci-me da password» no ecrã de início de sessão. Será enviado um email seguro com a ligação para criares a tua password.\n\nSe não estavas à espera desta comunicação, podes ignorá-la.\n\nCom os melhores cumprimentos,\nPowertogether";
+            const encodedSubject="=?UTF-8?B?"+btoa(unescape(encodeURIComponent(subject)))+"?=";
+            const encodedBody=btoa(unescape(encodeURIComponent(body)).replace(/%([0-9A-F]{2})/g,(_,p)=>String.fromCharCode(parseInt(p,16)))).match(/.{1,76}/g)?.join("\r\n")||"";
+            const fromName="=?UTF-8?B?"+btoa(unescape(encodeURIComponent(String(cfg.sender_name))))+"?=";
+            const mail=["From: "+fromName+" <"+String(cfg.sender_email)+">","To: <"+email+">","Subject: "+encodedSubject,"MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","","",encodedBody].join("\r\n");
+            stage="envio do email";expect(await send(mail+"\r\n."),[250]);stage="encerramento";try{await send("QUIT");}catch{}await reader.cancel().catch(()=>{});await writer.close().catch(()=>{});await mailSocket.close();
+            return json({success:true,invitation_sent:true,user_id:authUserId},201);
+          }catch(mailError){
+            if(mailSocket){try{await mailSocket.close();}catch{}}
+            const detail=mailError instanceof Error?mailError.message:"Erro SMTP desconhecido.";
+            return json({success:true,invitation_sent:false,message:"Conta criada, mas o email não foi enviado ("+stage+"): "+detail,user_id:authUserId},201);
+          }
         }catch(error){
           if(authUserId){
             try{await fetch("https://console.neon.tech/api/v2/projects/calm-resonance-19267263/branches/br-dry-hat-bhh5ek8p/auth/users/"+encodeURIComponent(authUserId),{method:"DELETE",headers:{"Authorization":"Bearer "+env.NEON_API_KEY}});}catch{}
