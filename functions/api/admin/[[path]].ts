@@ -17,7 +17,7 @@ const resources = {
   athletes: { table: "athletes", columns: ["full_name","birth_date","gender","license_number","inatel_number","email","phone","guardian_name","guardian_email","guardian_phone","status","notes","photo_key"], required: ["full_name"] },
   staff: { table: "staff", columns: ["first_name","last_name","role_title","email","phone","season_id","status","notes"], required: ["first_name","last_name","role_title"] },
   "season-age-groups": { table: "season_age_groups", columns: ["season_id","age_group_id","head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id","registration_fee","monthly_fee","monthly_enabled","billing_start_month","billing_end_month"], required: ["season_id","age_group_id"] },
-  registrations: { table: "athlete_registrations", columns: ["athlete_id","season_id","age_group_id","registration_date","cancellation_date","status","registration_exempt","monthly_exempt","exemption_reason","team_role","availability","availability_reason","notes"], required: ["athlete_id","season_id","age_group_id"] },
+  registrations: { table: "athlete_registrations", columns: ["athlete_id","season_id","age_group_id","registration_date","cancellation_date","status","registration_exempt","monthly_exempt","exemption_reason","team_role","jersey_number","availability","availability_reason","notes"], required: ["athlete_id","season_id","age_group_id"] },
   "document-types": { table: "required_documents", columns: ["name","description","is_required","requires_expiry","active"], required: ["name"] },
   documents: { table: "athlete_documents", columns: ["registration_id","document_type_id","status","file_key","file_name","submitted_at","validated_at","expiry_date","notes","ignored"], required: ["registration_id","document_type_id"] },
 } as const;
@@ -368,7 +368,7 @@ export const onRequest = async ({request,env}:Context) => {
         const game=await sql.query("SELECT cg.id,c.season_age_group_id,sag.season_id,sag.age_group_id,cg.status FROM public.competition_games cg JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id WHERE cg.id=$1::uuid",[gameId]);
         if(!game.length)return json({error:"Jogo não encontrado."},404);
         if(request.method==="GET"){
-          const rows=await sql.query("SELECT a.id,a.full_name,a.athlete_code,ar.availability,ar.availability_reason,ar.team_role,(COALESCE(cgc.selected,false) AND ar.availability='available') AS selected FROM public.athlete_registrations ar JOIN public.athletes a ON a.id=ar.athlete_id LEFT JOIN public.competition_game_callups cgc ON cgc.game_id=$1::uuid AND cgc.athlete_id=a.id WHERE ar.season_id=$2::uuid AND ar.age_group_id=$3::uuid AND ar.status='active' AND a.status='active' ORDER BY a.full_name",[gameId,game[0].season_id,game[0].age_group_id]);
+          const rows=await sql.query("SELECT a.id,a.full_name,a.athlete_code,ar.availability,ar.availability_reason,ar.team_role,ar.jersey_number,(COALESCE(cgc.selected,false) AND ar.availability='available') AS selected FROM public.athlete_registrations ar JOIN public.athletes a ON a.id=ar.athlete_id LEFT JOIN public.competition_game_callups cgc ON cgc.game_id=$1::uuid AND cgc.athlete_id=a.id WHERE ar.season_id=$2::uuid AND ar.age_group_id=$3::uuid AND ar.status='active' AND a.status='active' ORDER BY a.full_name",[gameId,game[0].season_id,game[0].age_group_id]);
           return json(rows);
         }
         if(request.method==="PUT"){
