@@ -58,6 +58,8 @@ export const onRequest = async ({request,env}:Context) => {
     // Sports directors may create and edit athlete records, but cannot delete them.
   } else if(isSportsDirector && resource==="athlete-import" && request.method==="POST") {
     // Bulk create/update follows the same athlete permissions.
+  } else if(isSportsDirector && ["athlete-photo-upload-url","athlete-photo-download"].includes(resource) && (request.method==="GET" || request.method==="POST")) {
+    // Photo management is part of editing an athlete record.
   } else if(isSportsDirector && directorReadOnlyResources.includes(resource) && request.method==="GET") {
     // Read-only reference data needed by the registrations workflow.
   } else if(isSportsDirector && directorRegistrationResources.includes(resource) && (request.method==="GET" || (["registrations","documents"].includes(resource) && ["POST","PUT"].includes(request.method)))) {
