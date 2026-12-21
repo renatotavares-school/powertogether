@@ -17,13 +17,14 @@ export const onRequest=async({request,env}:Context)=>{
   try{const {payload}=await jwtVerify(authorization.slice(7),jwks,{issuer});if(typeof payload.sub!=="string")return json({error:"Token inválido."},401);userId=payload.sub;}
   catch{return json({error:"Sessão expirada ou inválida. Inicia sessão novamente."},401);}
   const sql=neon(env.DATABASE_URL);
-  const accountRows=await sql.query("SELECT role,status,staff_id,read_only FROM public.app_users WHERE user_id=$1::uuid",[userId]);
+  const accountRows=await sql.query("SELECT role,status,staff_id,athlete_id,read_only FROM public.app_users WHERE user_id=$1::uuid",[userId]);
   if(!accountRows.length||accountRows[0].status!=="approved")return json({error:"A conta não tem acesso aprovado."},403);
   const account=accountRows[0],role=String(account.role),readOnly=Boolean(account.read_only);
-  const allowedRoles=["admin","director_general","sports_director","treasurer"];
+  const allowedRoles=["admin","director_general","sports_director","treasurer","athlete"]
   if(!allowedRoles.includes(role))return json({error:"Este perfil não tem acesso à Gestão de Equipamentos."},403);
   if(readOnly&&request.method!=="GET")return json({error:"Esta conta tem permissões apenas de leitura."},403);
   const isDirector=role==="sports_director";
+  const isAthlete=role==="athlete";
   const canApprove=["admin","director_general","sports_director"].includes(role);
   const canManageCatalog=["admin","director_general","treasurer"].includes(role);
   const url=new URL(request.url),parts=url.pathname.split("/").filter(Boolean);
@@ -31,6 +32,7 @@ export const onRequest=async({request,env}:Context)=>{
   const scopeFilter=isDirector?" AND (sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid)":"";
   const scopeParams=isDirector?[account.staff_id]:[];
   if(isDirector&&!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
+  if(isAthlete&&!account.athlete_id)return json({error:"A conta não está associada a um atleta."},403);
   try{
     if(resource==="catalog-import"&&request.method==="POST"){
       if(!canManageCatalog)return json({error:"Não tens permissões para importar artigos."},403);
@@ -142,12 +144,14 @@ export const onRequest=async({request,env}:Context)=>{
           return created.length?json(created[0]):json({error:"Não foi possível aprovar o pedido."},409);
         }
         if(body.action==="reject"){
+          if(isDirector)return json({error:"O Diretor Desportivo apenas pode criar e aprovar pedidos."},403);
           if(!canApprove)return json({error:"Apenas o Diretor Desportivo, Diretor Geral ou Administrador pode rejeitar pedidos."},403);
           const reason=String(body.rejection_reason||"").trim();if(!reason)return json({error:"Indica o motivo da rejeição."},400);
           const updated=await sql.query("UPDATE public.equipment_orders SET status='rejected',rejection_reason=$2,updated_at=now() WHERE id=$1::uuid AND status='pending' RETURNING *",[id,reason]);
           return updated.length?json(updated[0]):json({error:"Só podem ser rejeitados pedidos pendentes."},409);
         }
         if(body.action==="status"){
+          if(isDirector)return json({error:"O Diretor Desportivo apenas pode criar e aprovar pedidos."},403);
           if(!["admin","director_general","sports_director"].includes(role))return json({error:"Não tens permissões para atualizar o estado do pedido."},403);
           const next=String(body.status||"");
           const allowed:Record<string,string[]>={approved:["ordered","cancelled"],ordered:["ready","cancelled"],ready:["cancelled"]};
