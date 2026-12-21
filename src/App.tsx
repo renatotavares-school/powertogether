@@ -33,6 +33,36 @@ export default function App() {
       .finally(() => setChecking(false));
   }, []);
 
+  // Keep the access JWT fresh while the portal is open. Neon Auth manages
+  // the session cookie and getSession() refreshes the short-lived access token.
+  useEffect(() => {
+    if (!session?.user) return;
+    let refreshing = false;
+    const refreshSession = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const current = await authClient.getSession();
+        if (current.data) setSession(current.data as UserSession);
+        else setSession(null);
+      } catch {
+        // A temporary network error must not sign the user out.
+      } finally {
+        refreshing = false;
+      }
+    };
+    const interval = window.setInterval(() => { void refreshSession(); }, 5 * 60 * 1000);
+    const onFocus = () => { void refreshSession(); };
+    const onVisibility = () => { if (document.visibilityState === "visible") void refreshSession(); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [Boolean(session?.user)]);
+
   useEffect(() => {
     const token = session?.session?.access_token || session?.session?.token || "";
     if (!token) { setProfile(null); setActiveArea(null); return; }
