@@ -188,8 +188,8 @@ export const onRequest = async ({request,env}:Context) => {
         let birthDate: string|null=null;
         if(row.birth_date){
           const raw=String(row.birth_date).trim();
-          if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw))birthDate=raw;
-          else {const m=raw.match(/^(\\d{1,2})[./-](\\d{1,2})[./-](\\d{4})$/);if(m)birthDate=m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");}
+          if(/^\d{4}-\d{2}-\d{2}$/.test(raw))birthDate=raw;
+          else {const m=raw.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);if(m)birthDate=m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");}
           if(!birthDate){errors.push({row:index+2,message:"Não foi possível interpretar a data de nascimento."});continue;}
           const parsed=new Date(birthDate+"T00:00:00Z");if(Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==birthDate){errors.push({row:index+2,message:"Data de nascimento inválida."});continue;}
         }
