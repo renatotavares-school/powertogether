@@ -395,3 +395,11 @@
 .equipment-orders-toolbar{display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;flex:0 0 auto;width:auto;margin:0 0 0 auto}
 .equipment-orders-toolbar button{min-height:42px;white-space:nowrap}
 @media(max-width:1050px){.finance-scope-row:has(.equipment-orders-toolbar){flex-wrap:wrap}.finance-scope-row:has(.equipment-orders-toolbar)>.finance-scope-filters{flex:1 1 100%}.equipment-orders-toolbar{margin-left:auto}}
+
+
+.equipment-catalog-filter-actions{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;width:100%;flex-wrap:nowrap}
+.equipment-catalog-filter-actions>.finance-scope-filters{display:flex;align-items:flex-end;flex:0 0 auto;min-width:0}
+.equipment-catalog-filter-actions .equipment-catalog-toolbar{display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;flex:1 1 auto;width:auto;margin:0 0 0 auto}
+.equipment-catalog-filter-actions .equipment-catalog-toolbar-right{display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;margin-left:auto}
+.equipment-catalog-filter-actions .equipment-catalog-toolbar button{min-height:42px;white-space:nowrap}
+@media(max-width:900px){.equipment-catalog-filter-actions{flex-wrap:wrap}.equipment-catalog-filter-actions>.finance-scope-filters{flex:1 1 100%}.equipment-catalog-filter-actions .equipment-catalog-toolbar{width:100%;justify-content:flex-end;flex-wrap:wrap}}
