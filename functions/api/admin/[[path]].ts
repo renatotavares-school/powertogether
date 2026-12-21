@@ -65,7 +65,7 @@ export const onRequest = async ({request,env}:Context) => {
     // Read-only reference data needed by the registrations workflow.
   } else if(isSportsDirector && directorRegistrationResources.includes(resource) && (request.method==="GET" || (["registrations","documents"].includes(resource) && ["POST","PUT"].includes(request.method)) || (resource==="document-upload-url" && request.method==="POST"))) {
     // Registration and document operations are validated against the assigned scope below.
-  } else if(account.role!=="admin" && !(((((resource==="registrations" || resource==="season-age-groups") && request.method==="GET" && ["director_general","coach"].includes(String(account.role))) || (["competitions","competition-games"].includes(resource) && ["GET","PUT"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))) || (resource==="competition-game-sheet" && request.method==="GET" && ["coach","sports_director"].includes(String(account.role))) || (resource==="competition-game-callup" && ["GET","PUT"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))))))) {
+  } else if(account.role!=="admin" && !(((((resource==="registrations" || resource==="season-age-groups") && request.method==="GET" && ["director_general","coach"].includes(String(account.role))) || (["competitions","competition-games"].includes(resource) && ["GET","POST","PUT","DELETE"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))) || (resource==="competition-game-sheet" && request.method==="GET" && ["coach","sports_director"].includes(String(account.role))) || (resource==="competition-game-callup" && ["GET","PUT"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))))))) {
     return json({error:"Não tens permissões de administrador."},403);
   }
   if(resource==="email-settings"){
@@ -355,11 +355,11 @@ export const onRequest = async ({request,env}:Context) => {
 
   if(resource==="competitions" || resource==="competition-games" || resource==="competition-game-callup" || resource==="competition-game-sheet"){
     const canManageGames=["admin","sports_director","coach"].includes(String(account.role));
-    if(resource==="competitions" && request.method!=="GET" && account.role!=="admin")return json({error:"Não tens permissões para gerir competições."},403);
+    if(resource==="competitions" && request.method!=="GET" && !["admin","sports_director"].includes(String(account.role)))return json({error:"Não tens permissões para gerir competições."},403);
     if(resource==="competitions" && request.method==="GET" && !["admin","sports_director","coach"].includes(String(account.role)))return json({error:"Não tens permissões para consultar competições."},403);
     if(resource==="competition-games" && request.method==="GET" && !canManageGames)return json({error:"Não tens permissões para consultar jogos."},403);
     if(resource==="competition-games" && ["PUT"].includes(request.method) && !canManageGames)return json({error:"Não tens permissões para editar jogos."},403);
-    if(resource==="competition-games" && ["POST","DELETE"].includes(request.method) && account.role!=="admin")return json({error:"Apenas o administrador pode criar ou eliminar jogos."},403);
+    if(resource==="competition-games" && ["POST","DELETE"].includes(request.method) && !["admin","sports_director"].includes(String(account.role)))return json({error:"Não tens permissões para criar ou eliminar jogos."},403);
     if(resource==="competition-game-callup" && !canManageGames)return json({error:"Não tens permissões para gerir convocatórias."},403);
     if(resource==="competition-game-sheet" && request.method!=="GET")return json({error:"Método não permitido."},405);
     if(resource==="competition-game-sheet" && !canManageGames)return json({error:"Não tens permissões para consultar fichas de jogo."},403);
@@ -407,7 +407,7 @@ export const onRequest = async ({request,env}:Context) => {
       }
       if(resource==="competitions"){
         if(request.method==="GET"){
-          const rows=await sql.query("SELECT c.*,sag.season_id,sag.age_group_id,s.name AS season_name,s.status AS season_status,g.name AS age_group_name,(SELECT COUNT(*)::int FROM public.competition_games cg WHERE cg.competition_id=c.id) AS games_count FROM public.competitions c JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id ORDER BY s.name DESC,g.name,c.name");
+          const rows=await sql.query("SELECT c.*,sag.season_id,sag.age_group_id,s.name AS season_name,s.status AS season_status,g.name AS age_group_name,(SELECT COUNT(*)::int FROM public.competition_games cg WHERE cg.competition_id=c.id) AS games_count FROM public.competitions c JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id WHERE ($1<>'sports_director' OR EXISTS(SELECT 1 FROM public.season_age_groups assigned WHERE assigned.id=sag.id AND (assigned.sports_director_id=$2::uuid OR assigned.deputy_sports_director_id=$2::uuid))) ORDER BY s.name DESC,g.name,c.name",[String(account.role),account.staff_id||null]);
           return json(rows);
         }
         if(request.method==="POST" || request.method==="PUT"){
@@ -416,7 +416,7 @@ export const onRequest = async ({request,env}:Context) => {
           if(!name||name.length>200)return json({error:"Indica o nome da competição (máximo 200 caracteres)."},400);
           if(request.method==="POST"){
             if(!body.season_age_group_id)return json({error:"Seleciona a época e o escalão."},400);
-            const scope=await sql.query("SELECT id FROM public.season_age_groups WHERE id=$1::uuid",[body.season_age_group_id]);
+            const scope=await sql.query("SELECT id FROM public.season_age_groups WHERE id=$1::uuid",[body.season_age_group_id]);if(account.role==="sports_director"){if(!account.staff_id)return json({error:"A conta não está associada a um Diretor Desportivo."},403);const assigned=await sql.query("SELECT id FROM public.season_age_groups WHERE id=$1::uuid AND (sports_director_id=$2::uuid OR deputy_sports_director_id=$2::uuid)",[body.season_age_group_id,account.staff_id]);if(!assigned.length)return json({error:"Só podes gerir competições da tua época e escalão atribuídos."},403);}
             if(!scope.length)return json({error:"A combinação de época e escalão não existe."},400);
             const created=await sql.query("INSERT INTO public.competitions(season_age_group_id,name,organizer,notes,status) VALUES($1::uuid,$2,$3,$4,$5) RETURNING *",[body.season_age_group_id,name,String(body.organizer||"").trim()||null,String(body.notes||"").trim()||null,body.status||"active"]);
             return json(created[0],201);
