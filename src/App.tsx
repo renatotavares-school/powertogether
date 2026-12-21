@@ -33,38 +33,16 @@ export default function App() {
       .finally(() => setChecking(false));
   }, []);
 
-  // Keep the access JWT fresh while the portal is open. Neon Auth manages
-  // the session cookie and getSession() refreshes the short-lived access token.
-  useEffect(() => {
-    if (!session?.user) return;
-    let refreshing = false;
-    const refreshSession = async () => {
-      if (refreshing) return;
-      refreshing = true;
-      try {
-        const current = await authClient.getSession();
-        if (current.data) setSession(current.data as UserSession);
-        else setSession(null);
-      } catch {
-        // A temporary network error must not sign the user out.
-      } finally {
-        refreshing = false;
-      }
-    };
-    const interval = window.setInterval(() => {
-      // Do not refresh while the tab is hidden; returning to it does not
-      // trigger an immediate refresh either.
-      if (document.visibilityState === "visible") void refreshSession();
-    }, 10 * 60 * 1000);
-    return () => window.clearInterval(interval);
-  }, [Boolean(session?.user)]);
+
 
   useEffect(() => {
-    const token = session?.session?.access_token || session?.session?.token || "";
-    if (!token) { setProfile(null); setActiveArea(null); return; }
+    if (!session?.user) { setProfile(null); setActiveArea(null); return; }
     let cancelled = false;
     setProfileLoading(true);
-    fetch("/api/access-request", { headers: { Authorization: `Bearer ${token}` } })
+    authClient.getJWTToken().then(token => {
+      if (!token) throw new Error("A sessão expirou. Inicia sessão novamente.");
+      return fetch("/api/access-request", { headers: { Authorization: `Bearer ${token}` } });
+    })
       .then(async response => {
         if (!response.ok) throw new Error("Não foi possível carregar os perfis da conta.");
         return response.json();
