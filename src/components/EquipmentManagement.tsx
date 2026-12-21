@@ -4,7 +4,7 @@ import { Plus, RefreshCw, Package, Pencil, Eye, Check, X, ClipboardList } from "
 
 type Item={id:string;season_id:string;season_name?:string;sku?:string;name:string;category:string;description?:string;sizes:string[];unit_price:number|string;customizable:boolean;personalization_fields:string[];active:boolean;image_file_key?:string|null;image_url?:string|null};
 type Registration={registration_id:string;season_id:string;age_group_id:string;athlete_id:string;athlete_name:string;season_name:string;age_group_name:string;season_age_group_id:string};
-type Order={id:string;order_number:number|string;registration_id:string;status:string;total_amount:number|string;notes?:string;created_at:string;athlete_name:string;season_name:string;age_group_name:string;item_count:number;item_summary:string;charge_id?:string;rejection_reason?:string};
+type Order={id:string;order_number:number|string;registration_id:string;status:string;total_amount:number|string;notes?:string;created_at:string;athlete_name:string;season_name:string;age_group_name:string;item_count:number;item_summary:string;charge_id?:string;purchase_order_id?:string|null;rejection_reason?:string};
 type Props={token:string;role:string;readOnly?:boolean};
 const money=(value:unknown)=>Number(value||0).toLocaleString("pt-PT",{style:"currency",currency:"EUR"});
 const statusLabel:Record<string,string>={pending:"Pendente",approved:"Aprovado",ordered:"Encomendado",ready:"Pronto para Entrega",rejected:"Rejeitado",cancelled:"Cancelado"};
