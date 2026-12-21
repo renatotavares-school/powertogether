@@ -283,3 +283,32 @@
 
 /* Layout compacto da gestão de competições */
 .competition-page-heading{margin-bottom:18px}.finance-scope-row{align-items:flex-start;flex-direction:column;justify-content:flex-start;gap:8px;margin-bottom:12px}.finance-scope-row h2{margin:0;font-size:21px}.finance-scope-row>div p{margin:3px 0 0}.finance-scope-filters{display:flex;align-items:flex-end;justify-content:flex-start;gap:10px;flex-wrap:wrap}.finance-scope-filters .admin-filter{width:220px;min-width:180px}.finance-scope-filters .admin-filter select{width:100%;height:38px}.competition-table-wrap{min-height:0}.competition-table-wrap .admin-table th{padding-top:11px;padding-bottom:11px}.competition-table-wrap .admin-table td{padding-top:11px;padding-bottom:11px}@media(max-width:600px){.competition-page-heading{margin-bottom:14px}.finance-scope-filters{width:100%}.finance-scope-filters .admin-filter{flex:1 1 160px;width:auto}}
+
+
+/* Convocatória: um atleta por linha, com toda a área da linha clicável. */
+.admin-callup-list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  margin: 18px 0 24px;
+}
+.admin-callup-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.admin-callup-item input {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.admin-callup-item span {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
