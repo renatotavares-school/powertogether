@@ -353,7 +353,7 @@ export const onRequest = async ({request,env}:Context) => {
     }
   }
 
-  if(resource==="competitions" || resource==="competition-games" || resource==="competition-game-callup"){
+  if(resource==="competitions" || resource==="competition-games" || resource==="competition-game-callup" || resource==="competition-game-sheet"){
     const canManageGames=["admin","sports_director","coach"].includes(String(account.role));
     if(resource==="competitions" && request.method!=="GET" && account.role!=="admin")return json({error:"Não tens permissões para gerir competições."},403);
     if(resource==="competitions" && request.method==="GET" && !["admin","sports_director","coach"].includes(String(account.role)))return json({error:"Não tens permissões para consultar competições."},403);
