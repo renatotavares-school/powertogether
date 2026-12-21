@@ -32,6 +32,31 @@ export const onRequest=async({request,env}:Context)=>{
   const scopeParams=isDirector?[account.staff_id]:[];
   if(isDirector&&!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
   try{
+    if(resource==="catalog-import"&&request.method==="POST"){
+      if(!canManageCatalog)return json({error:"Não tens permissões para importar artigos."},403);
+      const body=await request.json() as {rows?:{season?:string;sku?:string;name?:string;category?:string;description?:string;sizes?:string;unit_price?:number|string;customizable?:boolean;personalization_name?:boolean;personalization_number?:boolean;active?:boolean}[]};
+      if(!Array.isArray(body.rows)||!body.rows.length)return json({error:"O ficheiro não contém linhas de produtos para importar."},400);
+      if(body.rows.length>500)return json({error:"O limite por importação é de 500 produtos."},400);
+      const seasonRows=await sql.query("SELECT id,name FROM public.seasons");
+      const seasonMap=new Map(seasonRows.map((s:any)=>[String(s.name).trim().toLowerCase(),String(s.id)]));
+      const categoryMap:Record<string,string>={"Acessórios":"accessories","Equipamento de jogo":"game_equipment","Fatos de treino":"tracksuits","Treino":"training","Vestuário":"apparel","accessories":"accessories","game_equipment":"game_equipment","tracksuits":"tracksuits","training":"training","apparel":"apparel"};
+      const results:{row:number;name:string;status:string;message:string}[]=[];
+      for(let index=0;index<body.rows.length;index++){
+        const row=body.rows[index],name=String(row.name||"").trim(),seasonName=String(row.season||"").trim(),sku=String(row.sku||"").trim();
+        try{
+          if(!name)throw new Error("Nome do artigo obrigatório.");
+          const seasonId=seasonMap.get(seasonName.toLowerCase());if(!seasonId)throw new Error("Época não encontrada: "+seasonName+".");
+          const category=categoryMap[String(row.category||"").trim()];if(!category)throw new Error("Categoria inválida. Utiliza uma das cinco categorias do template.");
+          const price=Number(row.unit_price);if(!Number.isFinite(price)||price<0)throw new Error("Preço inválido.");
+          const sizes=String(row.sizes||"").split(/[;,]/).map(x=>x.trim()).filter(Boolean);
+          const fields:string[]=[];if(row.personalization_name)fields.push("Nome");if(row.personalization_number)fields.push("Número");
+          const customizable=fields.length>0;
+          const created=await sql.query("INSERT INTO public.equipment_catalog(season_id,sku,name,category,description,sizes,unit_price,customizable,personalization_fields,active) VALUES($1::uuid,NULLIF($2,''),$3,$4,$5,$6::text[],$7,$8,$9::text[],$10) RETURNING id",[seasonId,sku,name,category,String(row.description||"").trim()||null,sizes,price,customizable,fields,row.active!==false]);
+          results.push({row:index+2,name,status:"imported",message:"Produto importado."});
+        }catch(error){results.push({row:index+2,name,status:"error",message:error instanceof Error?error.message:"Erro ao importar produto."});}
+      }
+      return json({total:body.rows.length,imported:results.filter(x=>x.status==="imported").length,failed:results.filter(x=>x.status==="error").length,results});
+    }
     if(resource==="catalog-image-upload-url"&&request.method==="POST"){
       if(!canManageCatalog)return json({error:"Não tens permissões para carregar imagens do catálogo."},403);
       if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de imagens não está configurado."},503);
