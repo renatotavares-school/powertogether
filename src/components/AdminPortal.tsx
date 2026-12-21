@@ -34,7 +34,7 @@ const baseFields: Record<ModuleKey, Field[]> = {
   athletes: [
     {key:"full_name",label:"Nome completo",required:true},{key:"birth_date",label:"Data de nascimento",type:"date"},
     {key:"gender",label:"Género",type:"select",options:[{value:"F",label:"Feminino"},{value:"M",label:"Masculino"},{value:"Other",label:"Outro"}]},
-    {key:"license_number",label:"Número FPB"},{key:"inatel_number",label:"Número INATEL"},{key:"email",label:"Email",type:"email"},{key:"phone",label:"Telemóvel"},{key:"inatel_number",label:"Número INATEL"},
+    {key:"license_number",label:"Número FPB"},{key:"inatel_number",label:"Número INATEL"},{key:"email",label:"Email",type:"email"},{key:"phone",label:"Telemóvel"},
     {key:"guardian_name",label:"Nome do encarregado de educação"},{key:"guardian_email",label:"Email do encarregado",type:"email"},{key:"guardian_phone",label:"Telemóvel do encarregado"},
     {key:"status",label:"Estado",type:"select",options:[{value:"active",label:"Ativo"},{value:"inactive",label:"Inativo"}]},{key:"notes",label:"Observações",type:"textarea"},
   ],
@@ -51,7 +51,7 @@ const baseFields: Record<ModuleKey, Field[]> = {
   ],
   staff: [
     {key:"first_name",label:"Nome próprio",required:true},{key:"last_name",label:"Apelido",required:true},{key:"role_title",label:"Função",type:"select",required:true,options:[{value:"Treinador",label:"Treinador"},{value:"Diretor Desportivo",label:"Diretor Desportivo"},{value:"Tesoureiro",label:"Tesoureiro"}]},
-    {key:"email",label:"Email",type:"email"},{key:"phone",label:"Telemóvel"},
+    {key:"email",label:"Email",type:"email"},{key:"phone",label:"Telemóvel"},{key:"inatel_number",label:"Número INATEL"},
     {key:"status",label:"Estado",type:"select",options:[{value:"active",label:"Ativo"},{value:"inactive",label:"Inativo"}]},{key:"notes",label:"Observações",type:"textarea"},
   ],
 };
