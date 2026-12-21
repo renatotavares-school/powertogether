@@ -324,3 +324,5 @@
 .registration-availability-pill{display:inline-flex;align-items:center;padding:5px 10px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap}
 .registration-availability-pill.is-available{background:#dcfce7;color:#15803d}
 .registration-availability-pill.is-unavailable{background:#fee2e2;color:#b91c1c}
+
+.callup-team-role{color:#176bb5;font-weight:800}
