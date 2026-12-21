@@ -138,7 +138,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   async function generateCharges(){if(!financeAssociation)return;setSaving(true);setError("");try{const result=await request("finance?season_age_group_id="+encodeURIComponent(financeAssociation),"POST",{action:"generate"});await loadFinance(financeAssociation);alert("Cobranças geradas: "+(result.registration_charges_created||0)+" inscrições e "+(result.monthly_charges_created||0)+" mensalidades.");}catch(e){setError(e instanceof Error?e.message:"Erro ao gerar cobranças.");}finally{setSaving(false);}}
   const money=(value:unknown)=>Number(value||0).toLocaleString("pt-PT",{style:"currency",currency:"EUR"});
   const shortAthleteName=(value:unknown)=>{const parts=String(value||"").trim().split(/\s+/).filter(Boolean);return parts.length>1?parts[0]+" "+parts[parts.length-1]:(parts[0]||"");};
-  const accountCharges=(row:Row):Row[]=>Array.isArray(row.charges)?row.charges as Row[]:[];
+  const accountCharges=(row:Row):Row[]=>Array.isArray(row.charges)?[...(row.charges as Row[])].sort((a,b)=>{const dateA=String(a.due_date||"");const dateB=String(b.due_date||"");if(!dateA&&!dateB)return 0;if(!dateA)return 1;if(!dateB)return -1;return dateA.localeCompare(dateB)||String(a.description||"").localeCompare(String(b.description||""),"pt-PT");}):[];
   const monthLabel=(value:unknown)=>value?new Date(String(value).slice(0,10)+"T12:00:00").toLocaleDateString("pt-PT",{month:"long",year:"numeric"}):"";
   const getAccountStatus=(row:Row)=>{
     const charges=accountCharges(row);
