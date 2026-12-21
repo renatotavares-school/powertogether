@@ -174,7 +174,7 @@ export const onRequest = async ({request,env}:Context) => {
     try {
       if(request.method==="GET"){
         const [users,staffRows,athleteRows]=await Promise.all([
-          sql.query(`SELECT n.id AS user_id,n.name,n.email,n.created_at,COALESCE(u.role,'pending') AS role,COALESCE(u.status,'pending') AS status,u.staff_id,u.athlete_id,u.phone,u.approved_at,u.approved_by,s.first_name AS staff_first_name,s.last_name AS staff_last_name,s.role_title,a.full_name AS athlete_full_name,approver.name AS approved_by_name FROM neon_auth."user" n LEFT JOIN public.app_users u ON u.user_id=n.id LEFT JOIN public.staff s ON s.id=u.staff_id LEFT JOIN public.athletes a ON a.id=u.athlete_id LEFT JOIN neon_auth."user" approver ON approver.id=u.approved_by ORDER BY n.created_at DESC`),
+          sql.query(`SELECT n.id AS user_id,n.name,n.email,n."createdAt",COALESCE(u.role,'pending') AS role,COALESCE(u.status,'pending') AS status,u.staff_id,u.athlete_id,u.phone,u.approved_at,u.approved_by,s.first_name AS staff_first_name,s.last_name AS staff_last_name,s.role_title,a.full_name AS athlete_full_name,approver.name AS approved_by_name FROM neon_auth."user" n LEFT JOIN public.app_users u ON u.user_id=n.id LEFT JOIN public.staff s ON s.id=u.staff_id LEFT JOIN public.athletes a ON a.id=u.athlete_id LEFT JOIN neon_auth."user" approver ON approver.id=u.approved_by ORDER BY n."createdAt" DESC`),
           sql.query("SELECT id,first_name,last_name,role_title,status,email FROM public.staff ORDER BY last_name,first_name"),
           sql.query("SELECT id,full_name,status,email FROM public.athletes ORDER BY full_name")
         ]);
