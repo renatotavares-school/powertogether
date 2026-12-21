@@ -186,6 +186,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     setDebtNoticeBusy(true);setError("");
     try{
       const result=await request("finance?season_age_group_id="+encodeURIComponent(financeAssociation),"POST",{action:"send_debt_notice",registration_id:detailRegistration.registration_id,recipient:debtNoticeRecipient,subject:debtNoticeSubject,message:debtNoticeMessage});
+      await loadFinance(financeAssociation);
       setDebtNoticeOpen(false);alert(String(result.message||"Notificação enviada com sucesso."));
     }catch(e){setError(e instanceof Error?e.message:"Não foi possível enviar a notificação.");}
     finally{setDebtNoticeBusy(false);}
