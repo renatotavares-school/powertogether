@@ -196,6 +196,11 @@ export const onRequest = async ({request,env}:Context) => {
           const expected=body.role==="coach"?"Treinador":body.role==="sports_director"?"Diretor Desportivo":"Tesoureiro";
           if(!staffRow.length||staffRow[0].status!=="active"||staffRow[0].role_title!==expected)return json({error:"O elemento de staff tem de estar ativo e ter a função "+expected+"."},400);
           staffId=body.staff_id;
+          if(body.athlete_id){
+            const athlete=await sql.query("SELECT id FROM public.athletes WHERE id=$1::uuid AND status='active'",[body.athlete_id]);
+            if(!athlete.length)return json({error:"O atleta associado não existe ou está inativo."},400);
+            athleteId=body.athlete_id;
+          }
         }else if(body.role==="athlete"){
           if(!body.athlete_id)return json({error:"Seleciona o atleta associado ao perfil."},400);
           const athlete=await sql.query("SELECT id FROM public.athletes WHERE id=$1::uuid AND status='active'",[body.athlete_id]);
