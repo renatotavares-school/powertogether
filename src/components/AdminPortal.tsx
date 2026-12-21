@@ -117,12 +117,12 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     try {
       if(coach){
         const list:Row[]=await request("registrations");
-        const scopedSeasons:Row[]=list.filter((x,i,all)=>all.findIndex(y=>String(y.season_id)===String(x.season_id))===i).map(x=>({id:String(x.season_id),name:x.season_name,status:""}));
+        const scopedSeasons:Row[]=list.filter((x,i,all)=>all.findIndex(y=>String(y.season_id)===String(x.season_id))===i).map(x=>({id:String(x.season_id),name:x.season_name,status:x.season_status}));
         const scopedGroups:Row[]=list.filter((x,i,all)=>all.findIndex(y=>String(y.age_group_id)===String(x.age_group_id))===i).map(x=>({id:String(x.age_group_id),name:x.age_group_name}));
         const scoped:Row[]=list.filter((x,i,all)=>all.findIndex(y=>String(y.season_id)===String(x.season_id)&&String(y.age_group_id)===String(x.age_group_id))===i).map(x=>({id:String(x.season_id)+"-"+String(x.age_group_id),season_id:x.season_id,age_group_id:x.age_group_id,season_name:x.season_name,age_group_name:x.age_group_name}));
         const athleteRows:Row[]=list.filter((x,i,all)=>all.findIndex(y=>String(y.athlete_id)===String(x.athlete_id))===i).map(x=>({id:String(x.athlete_id),full_name:x.athlete_name}));
         setRows(list);setSeasons(scopedSeasons);setGroups(scopedGroups);setSeasonGroups(scoped);setAthletes(athleteRows);setStaff([]);setDocumentTypes([]);setRegistrationsForOptions(list);setDocuments([]);
-        if(active==="registrations"&&!registrationSeason)setRegistrationSeason("*");
+        if(active==="registrations"&&!registrationSeason)setRegistrationSeason(String(scopedSeasons.find(x=>x.status==="active")?.id||"*"));
       }else if(sportsDirector){
         const [list,a,regs,scope,dt,docs]=await Promise.all([request(active),request("athletes"),request("registrations"),request("director-scope"),request("document-types"),request("documents")]);
         const scopedSeasons:Row[]=(scope||[]).reduce((acc:Row[],x:Row)=>acc.some(y=>String(y.id)===String(x.season_id))?acc:[...acc,{id:String(x.season_id),name:x.season_name,status:x.season_status}],[]);
