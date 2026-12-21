@@ -34,7 +34,7 @@ const baseFields: Record<ModuleKey, Field[]> = {
   athletes: [
     {key:"full_name",label:"Nome completo",required:true},{key:"birth_date",label:"Data de nascimento",type:"date"},
     {key:"gender",label:"Género",type:"select",options:[{value:"F",label:"Feminino"},{value:"M",label:"Masculino"},{value:"Other",label:"Outro"}]},
-    {key:"license_number",label:"Número ABP"},{key:"inatel_number",label:"Número INATEL"},{key:"email",label:"Email",type:"email"},{key:"phone",label:"Telemóvel"},
+    {key:"license_number",label:"Número FPB"},{key:"inatel_number",label:"Número INATEL"},{key:"email",label:"Email",type:"email"},{key:"phone",label:"Telemóvel"},
     {key:"guardian_name",label:"Nome do encarregado de educação"},{key:"guardian_email",label:"Email do encarregado",type:"email"},{key:"guardian_phone",label:"Telemóvel do encarregado"},
     {key:"status",label:"Estado",type:"select",options:[{value:"active",label:"Ativo"},{value:"inactive",label:"Inativo"}]},{key:"notes",label:"Observações",type:"textarea"},
   ],
@@ -150,7 +150,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     try{
       const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(await file.arrayBuffer());
       const sheet=workbook.getWorksheet("Atletas")||workbook.worksheets[0];if(!sheet)throw new Error("O ficheiro não contém uma folha de dados.");
-      const mapping:Record<string,string>={"Nome completo":"full_name","Data de nascimento":"birth_date","Género":"gender","Número ABP":"license_number","Número INATEL":"inatel_number","Email":"email","Telemóvel":"phone","Nome do encarregado de educação":"guardian_name","Email do encarregado":"guardian_email","Telemóvel do encarregado":"guardian_phone","Estado":"status","Observações":"notes"};
+      const mapping:Record<string,string>={"Nome completo":"full_name","Data de nascimento":"birth_date","Género":"gender","Número FPB":"license_number","Número ABP":"license_number","Número INATEL":"inatel_number","Email":"email","Telemóvel":"phone","Nome do encarregado de educação":"guardian_name","Email do encarregado":"guardian_email","Telemóvel do encarregado":"guardian_phone","Estado":"status","Observações":"notes"};
       const columns=new Map<number,string>();sheet.getRow(1).eachCell((cell,col)=>{const key=mapping[String(cell.value||"").trim()];if(key)columns.set(col,key);});
       if(!columns.has(1)||![...columns.values()].includes("full_name"))throw new Error("O ficheiro não corresponde ao template de atletas.");
       const parsed:Record<string,unknown>[]=[];
@@ -178,7 +178,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     sheet.columns=[
       {header:"Nome completo",key:"full_name",width:34},
       {header:"Data de nascimento",key:"birth_date",width:20},{header:"Género",key:"gender",width:16},
-      {header:"Número ABP",key:"license_number",width:18},{header:"Número INATEL",key:"inatel_number",width:18},
+      {header:"Número FPB",key:"license_number",width:18},{header:"Número INATEL",key:"inatel_number",width:18},
       {header:"Email",key:"email",width:30},{header:"Telemóvel",key:"phone",width:18},
       {header:"Nome do encarregado de educação",key:"guardian_name",width:32},{header:"Email do encarregado",key:"guardian_email",width:30},
       {header:"Telemóvel do encarregado",key:"guardian_phone",width:24},{header:"Estado",key:"status",width:16},{header:"Observações",key:"notes",width:36}
