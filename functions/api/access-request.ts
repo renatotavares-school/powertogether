@@ -16,7 +16,7 @@ export const onRequest=async({request,env}:Context)=>{
  const sql=neon(env.DATABASE_URL);
  try{
   if(request.method==="GET"){
-   const rows=await sql.query("SELECT role,status,athlete_id,staff_id FROM public.app_users WHERE user_id=$1::uuid",[userId]);
+   const rows=await sql.query("SELECT role,status,athlete_id,staff_id,read_only FROM public.app_users WHERE user_id=$1::uuid",[userId]);
    const account=rows[0]||{role:"pending",status:"pending"};
    const athleteMatches=tokenEmail
     ? await sql.query("SELECT id FROM public.athletes WHERE lower(trim(email))=$1 AND status='active' LIMIT 1",[tokenEmail.trim().toLowerCase()])
