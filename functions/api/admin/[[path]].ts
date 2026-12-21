@@ -376,7 +376,7 @@ export const onRequest = async ({request,env}:Context) => {
           const body=await request.json() as {athlete_ids?:string[]};
           if(!Array.isArray(body.athlete_ids))return json({error:"Indica os atletas convocados."},400);
           const active=await sql.query("SELECT ar.athlete_id FROM public.athlete_registrations ar JOIN public.athletes a ON a.id=ar.athlete_id WHERE ar.season_id=$1::uuid AND ar.age_group_id=$2::uuid AND ar.status='active' AND a.status='active'",[game[0].season_id,game[0].age_group_id]);
-          const allowed=new Set(active.map((x:Row)=>String(x.athlete_id)));
+          const allowed=new Set(active.map((x:Record<string,unknown>)=>String(x.athlete_id)));
           const selected=[...new Set(body.athlete_ids.map(String))];
           if(selected.some(x=>!allowed.has(x)))return json({error:"A convocatória contém atletas que não estão inscritos e ativos neste escalão."},400);
           await sql.query("DELETE FROM public.competition_game_callups WHERE game_id=$1::uuid",[gameId]);
