@@ -174,7 +174,7 @@ export const onRequest = async ({request,env}:Context) => {
     try {
       if(request.method==="GET"){
         const [users,staffRows,athleteRows]=await Promise.all([
-          sql.query(`SELECT n.id AS user_id,n.name,n.email,n."createdAt",COALESCE(u.role,'pending') AS role,COALESCE(u.status,'pending') AS status,u.staff_id,u.athlete_id,u.phone,u.approved_at,u.approved_by,s.first_name AS staff_first_name,s.last_name AS staff_last_name,s.role_title,a.full_name AS athlete_full_name,approver.name AS approved_by_name FROM neon_auth."user" n LEFT JOIN public.app_users u ON u.user_id=n.id LEFT JOIN public.staff s ON s.id=u.staff_id LEFT JOIN public.athletes a ON a.id=u.athlete_id LEFT JOIN neon_auth."user" approver ON approver.id=u.approved_by ORDER BY n."createdAt" DESC`),
+          sql.query(`SELECT n.id AS user_id,n.name,n.email,n."createdAt" AS created_at,COALESCE(u.role,'pending') AS role,COALESCE(u.status,'pending') AS status,u.staff_id,u.athlete_id,u.phone,u.approved_at,u.approved_by,s.first_name AS staff_first_name,s.last_name AS staff_last_name,s.role_title,a.full_name AS athlete_full_name,approver.name AS approved_by_name FROM neon_auth."user" n LEFT JOIN public.app_users u ON u.user_id=n.id LEFT JOIN public.staff s ON s.id=u.staff_id LEFT JOIN public.athletes a ON a.id=u.athlete_id LEFT JOIN neon_auth."user" approver ON approver.id=u.approved_by ORDER BY n."createdAt" DESC`),
           sql.query("SELECT id,first_name,last_name,role_title,status,email FROM public.staff ORDER BY last_name,first_name"),
           sql.query("SELECT id,full_name,status,email FROM public.athletes ORDER BY full_name")
         ]);
@@ -219,11 +219,15 @@ export const onRequest = async ({request,env}:Context) => {
           if(!authUserId)throw new Error("O Neon criou a conta mas não devolveu o identificador.");
           const role=body.status==="pending"?"pending":body.role;
           await sql.query("INSERT INTO public.app_users(user_id,role,status,staff_id,athlete_id,approved_by,approved_at) VALUES($1::uuid,$2,$3,$4::uuid,$5::uuid,$6::uuid,CASE WHEN $3='approved' THEN now() ELSE NULL END)",[authUserId,role,body.status,staffId,athleteId,userId]);
-          const invite=await fetch(authBase+"/api/auth/request-password-reset",{
-            method:"POST",headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({email,redirectTo:"https://powertogether.pages.dev/"})
-          });
-          if(!invite.ok){
+          let inviteOk=false;
+          try{
+            const invite=await fetch(authBase+"/api/auth/request-password-reset",{
+              method:"POST",headers:{"Content-Type":"application/json"},
+              body:JSON.stringify({email,redirectTo:"https://powertogether.pages.dev/"})
+            });
+            inviteOk=invite.ok;
+          }catch{}
+          if(!inviteOk){
             return json({success:true,invitation_sent:false,message:"Conta criada e perfil associado, mas não foi possível enviar o email para definir a password. Usa a opção de recuperação de password depois de confirmares o serviço de email.",user_id:authUserId},201);
           }
           return json({success:true,invitation_sent:true,user_id:authUserId},201);
