@@ -27,6 +27,7 @@ export const onRequest=async({request,env}:Context)=>{
   const isAthlete=role==="athlete";
   const canApprove=["admin","director_general","sports_director"].includes(role);
   const canManageCatalog=["admin","director_general","treasurer"].includes(role);
+  const canProgress=["admin","director_general","treasurer"].includes(role);
   const url=new URL(request.url),parts=url.pathname.split("/").filter(Boolean);
   const resource=parts[2]||"",id=parts[3]||"";
   const scopeFilter=isDirector?" AND (sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid)":"";
@@ -143,6 +144,13 @@ export const onRequest=async({request,env}:Context)=>{
           const created=await sql.query("WITH new_charge AS (INSERT INTO public.financial_charges(registration_id,charge_type,description,amount,status,due_date,notes) VALUES($1::uuid,'equipment',$2,$3,'open',CURRENT_DATE,$4) RETURNING id), updated AS (UPDATE public.equipment_orders SET status='approved',approved_by_user_id=$5::uuid,approved_at=now(),charge_id=(SELECT id FROM new_charge),updated_at=now() WHERE id=$6::uuid AND status='pending' RETURNING *) SELECT updated.*,new_charge.id AS created_charge_id FROM updated CROSS JOIN new_charge",[order.registration_id,"Equipamento · Pedido #"+order.order_number,order.total_amount,"Pedido de equipamento aprovado.",userId,id]);
           return created.length?json(created[0]):json({error:"Não foi possível aprovar o pedido."},409);
         }
+        if(body.action==="cancel"){
+          if(["ordered","ready"].includes(String(order.status)))return json({error:"O pedido já foi encomendado e não pode ser cancelado."},409);
+          if(!["pending","approved"].includes(String(order.status)))return json({error:"Este pedido não pode ser cancelado."},409);
+          const updated=await sql.query("UPDATE public.equipment_orders SET status=$2,updated_at=now() WHERE id=$1::uuid RETURNING *",[id,"cancelled"]);
+          if(updated.length&&order.charge_id)await sql.query("UPDATE public.financial_charges SET status=$2 WHERE id=$1::uuid AND status NOT IN ($3,$4)",[order.charge_id,"cancelled","paid","cancelled"]);
+          return updated.length?json(updated[0]):json({error:"Não foi possível cancelar o pedido."},409);
+        }
         if(body.action==="reject"){
           if(isDirector)return json({error:"O Diretor Desportivo apenas pode criar e aprovar pedidos."},403);
           if(!canApprove)return json({error:"Apenas o Diretor Desportivo, Diretor Geral ou Administrador pode rejeitar pedidos."},403);
@@ -151,10 +159,9 @@ export const onRequest=async({request,env}:Context)=>{
           return updated.length?json(updated[0]):json({error:"Só podem ser rejeitados pedidos pendentes."},409);
         }
         if(body.action==="status"){
-          if(isDirector)return json({error:"O Diretor Desportivo apenas pode criar e aprovar pedidos."},403);
-          if(!["admin","director_general","sports_director"].includes(role))return json({error:"Não tens permissões para atualizar o estado do pedido."},403);
+          if(!canProgress)return json({error:"Não tens permissões para atualizar o estado do pedido."},403);
           const next=String(body.status||"");
-          const allowed:Record<string,string[]>={approved:["ordered","cancelled"],ordered:["ready","cancelled"],ready:["cancelled"]};
+          const allowed:Record<string,string[]>={pending:["cancelled"],approved:["ordered","cancelled"],ordered:["ready"],ready:[]};
           if(!(allowed[String(order.status)]||[]).includes(next))return json({error:"Transição de estado não permitida."},409);
           const updated=await sql.query("UPDATE public.equipment_orders SET status=$2,updated_at=now() WHERE id=$1::uuid RETURNING *",[id,next]);
           return json(updated[0]);
