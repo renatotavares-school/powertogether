@@ -227,3 +227,5 @@
 .admin-table tbody tr.finance-charge-overdue:hover>td{background:#ffe5e5}
 .admin-table tbody tr.finance-charge-open:hover>td{background:#fff1cc}
 .admin-table tbody tr.finance-charge-paid:hover>td{background:#ddf1e2}
+
+.fiori-tile-finance-alert{color:#c62828;stroke:#c62828;flex-shrink:0}
