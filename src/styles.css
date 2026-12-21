@@ -154,7 +154,9 @@
 .finance-heading-actions{display:flex;align-items:center;gap:10px}
 .finance-scope-row,.finance-list-heading{display:flex;align-items:center;justify-content:space-between;gap:18px}
 .finance-scope-row>div p,.finance-list-heading>div p{margin:4px 0 0;color:var(--muted,#667085)}
-.finance-scope-row select{min-width:280px;max-width:420px}
+.finance-scope-row{align-items:flex-start;flex-direction:column;justify-content:flex-start;gap:14px}
+.finance-scope-row select{display:block;width:min(360px,100%);min-width:0;max-width:100%;height:42px;padding:0 38px 0 12px;border:1px solid #d5dee8;border-radius:7px;background:#fff;color:#344a63;font:500 13px "DM Sans",Arial,sans-serif;box-sizing:border-box;cursor:pointer;outline:none}
+.finance-scope-row select:focus{border-color:#6aa4e8;box-shadow:0 0 0 3px rgba(49,126,218,.10)}
 .finance-list-heading{margin-bottom:18px}
 .finance-list-heading .admin-search{min-width:260px}
 .finance-status{display:inline-flex;align-items:center;border-radius:20px;padding:6px 11px;font-size:12px;font-weight:700;white-space:nowrap}
