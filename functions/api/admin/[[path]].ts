@@ -85,7 +85,11 @@ export const onRequest = async ({request,env}:Context) => {
         ? await sql.query(`SELECT sag.id AS season_age_group_id,sag.season_id,sag.age_group_id,s.name AS season_name,g.name AS age_group_name FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id ORDER BY s.name DESC,g.name`)
         : await sql.query(`SELECT DISTINCT sag.id AS season_age_group_id,sag.season_id,sag.age_group_id,s.name AS season_name,g.name AS age_group_name FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id WHERE sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid ORDER BY s.name DESC,g.name`,[account.staff_id]);
       if(account.role==="sports_director"&&!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
-      if(!scopedId)return json({associations:allAssociations,charges:[],totals:{charged:0,received:0,outstanding:0},payments:[]});
+      if(!scopedId){
+        const authorizedAssociationIds=allAssociations.map((x:any)=>String(x.season_age_group_id));
+        const overviewRows=authorizedAssociationIds.length?await sql.query(\`SELECT COALESCE(SUM(GREATEST(fc.amount-COALESCE(paid.total_paid,0),0)),0)::numeric AS overdue_outstanding FROM public.financial_charges fc JOIN public.athlete_registrations r ON r.id=fc.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id LEFT JOIN (SELECT charge_id,SUM(amount) AS total_paid FROM public.payment_allocations GROUP BY charge_id) paid ON paid.charge_id=fc.id WHERE sag.id=ANY($1::uuid[]) AND fc.status NOT IN ('cancelled','waived') AND fc.due_date<=CURRENT_DATE\`,[authorizedAssociationIds]):[{overdue_outstanding:0}];
+        return json({associations:allAssociations,charges:[],totals:{charged:0,received:0,outstanding:0},payments:[],overview:{overdue_outstanding:Number(overviewRows[0]?.overdue_outstanding||0),association_count:authorizedAssociationIds.length}});
+      }
       const selected=allAssociations.find((x:any)=>String(x.season_age_group_id)===scopedId);
       if(!selected)return json({error:"Não tens permissões para esta época e escalão."},403);
       if(request.method==="DELETE"&&parts[3]==="payment"){
