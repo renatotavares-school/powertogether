@@ -65,7 +65,7 @@ export const onRequest = async ({request,env}:Context) => {
     // Read-only reference data needed by the registrations workflow.
   } else if(isSportsDirector && directorRegistrationResources.includes(resource) && (request.method==="GET" || (["registrations","documents"].includes(resource) && ["POST","PUT"].includes(request.method)) || (resource==="document-upload-url" && request.method==="POST"))) {
     // Registration and document operations are validated against the assigned scope below.
-  } else if(account.role!=="admin" && !(resource==="registrations" && request.method==="GET" && ["director_general","coach"].includes(String(account.role)))) {
+  } else if(account.role!=="admin" && !(((resource==="registrations" || resource==="competitions" || resource==="competition-games") && request.method==="GET" && ["director_general","coach"].includes(String(account.role))))) {
     return json({error:"Não tens permissões de administrador."},403);
   }
   if(resource==="email-settings"){
