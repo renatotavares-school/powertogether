@@ -105,6 +105,27 @@ export const onRequest=async({request,env}:Context)=>{
       }
       return json({error:"Método não permitido."},405);
     }
+    if(resource==="purchase-orders"){
+      if(!canProgress)return json({error:"Não tens permissões para gerir encomendas."},403);
+      if(request.method==="GET"){
+        const rows=await sql.query("SELECT po.*,u.name AS created_by_name,COUNT(o.id)::int AS request_count,COALESCE(string_agg('#'||o.order_number||' · '||a.full_name,', ' ORDER BY o.order_number),'') AS requests FROM public.equipment_purchase_orders po LEFT JOIN public.equipment_orders o ON o.purchase_order_id=po.id LEFT JOIN public.athlete_registrations r ON r.id=o.registration_id LEFT JOIN public.athletes a ON a.id=r.athlete_id LEFT JOIN neon_auth.\"user\" u ON u.id=po.created_by_user_id GROUP BY po.id,u.name ORDER BY po.created_at DESC");
+        return json({purchase_orders:rows});
+      }
+      if(request.method==="POST"){
+        const body=await request.json() as {order_ids?:string[]};
+        const ids=Array.isArray(body.order_ids)?[...new Set(body.order_ids.map(String))]:[];
+        if(!ids.length)return json({error:"Seleciona pelo menos um pedido aprovado."},400);
+        const selected=await sql.query("SELECT id,status,total_amount,purchase_order_id FROM public.equipment_orders WHERE id=ANY($1::uuid[]) FOR UPDATE",[ids]);
+        if(selected.length!==ids.length)return json({error:"Um ou mais pedidos não foram encontrados."},404);
+        if(selected.some((o:any)=>o.status!=="approved"||o.purchase_order_id))return json({error:"Só podem ser incluídos pedidos aprovados e ainda não encomendados."},409);
+        const total=selected.reduce((sum:number,o:any)=>sum+Number(o.total_amount||0),0);
+        const created=await sql.query("INSERT INTO public.equipment_purchase_orders(created_by_user_id,status,total_amount) VALUES($1::uuid,'created',$2) RETURNING *",[userId,total]);
+        const purchase=created[0];
+        await sql.query("UPDATE public.equipment_orders SET status='ordered',purchase_order_id=$1::uuid,updated_at=now() WHERE id=ANY($2::uuid[]) AND status='approved'",[purchase.id,ids]);
+        return json({...purchase,request_count:ids.length,order_ids:ids},201);
+      }
+      return json({error:"Método não permitido."},405);
+    }
     if(resource==="orders"){
       if(request.method==="GET"){
         const rows=await sql.query(`SELECT o.*,a.full_name AS athlete_name,s.name AS season_name,g.name AS age_group_name,creator.name AS created_by_name,approver.name AS approved_by_name,COUNT(oi.id)::int AS item_count,COALESCE(string_agg(oi.item_name||' × '||oi.quantity,', ' ORDER BY oi.item_name),'') AS item_summary FROM public.equipment_orders o JOIN public.athlete_registrations r ON r.id=o.registration_id JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id LEFT JOIN public.equipment_order_items oi ON oi.order_id=o.id LEFT JOIN neon_auth."user" creator ON creator.id=o.created_by_user_id LEFT JOIN neon_auth."user" approver ON approver.id=o.approved_by_user_id WHERE true${scopeFilter} GROUP BY o.id,a.full_name,s.name,g.name,creator.name,approver.name ORDER BY CASE WHEN o.status='pending' THEN 0 ELSE 1 END,o.created_at DESC`,scopeParams);
