@@ -183,7 +183,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       set("undefined_2",String(d.getFullYear()));
       form.updateFieldAppearances(await pdf.embedFont(StandardFonts.Helvetica));
       const bytes=await pdf.save();
-      const blob=new Blob([bytes],{type:"application/pdf"});
+      const pdfBuffer=new ArrayBuffer(bytes.byteLength);new Uint8Array(pdfBuffer).set(bytes);const blob=new Blob([pdfBuffer],{type:"application/pdf"});
       const url=URL.createObjectURL(blob);
       const link=document.createElement("a");
       link.href=url;link.download="Ficha-INATEL-Jogo-"+String(g.game_number||g.id)+".pdf";
