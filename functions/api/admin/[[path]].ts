@@ -665,6 +665,7 @@ export const onRequest = async ({request,env}:Context) => {
               allocations.push({charge_id:String(created[0].id),amount:Number(body.amount)});
             }
           }else return json({error:"Seleciona o tipo de pagamento."},400);
+          if(body.receipt_file_key&&(!String(body.receipt_file_key).startsWith("payment-receipts/"+String(body.athlete_id)+"/")||!body.receipt_file_name))return json({error:"O comprovativo não corresponde ao atleta ou está incompleto."},400);
           const payment=await sql.query("INSERT INTO public.payments(athlete_id,paid_at,amount,method,reference,notes,recorded_by_user_id,recorded_by_staff_id,receipt_file_key,receipt_file_name) VALUES($1::uuid,COALESCE($2::date,CURRENT_DATE),$3,$4,$5,$6,$7::uuid,$8::uuid,$9,$10) RETURNING *",[body.athlete_id,body.paid_at||null,body.amount,body.method,body.reference||null,body.notes||null,userId,account.staff_id||null,body.receipt_file_key||null,body.receipt_file_name||null]);
           for(const item of allocations){
             await sql.query("INSERT INTO public.payment_allocations(payment_id,charge_id,amount) VALUES($1::uuid,$2::uuid,$3)",[payment[0].id,item.charge_id,item.amount]);
