@@ -14,7 +14,7 @@ const issuer = new URL(authBase).origin;
 const resources = {
   seasons: { table: "seasons", columns: ["name","start_date","end_date","status"], required: ["name","start_date","end_date"] },
   "age-groups": { table: "age_groups", columns: ["name","min_birth_year","max_birth_year","description"], required: ["name"] },
-  athletes: { table: "athletes", columns: ["full_name","birth_date","gender","license_number","inatel_number","email","phone","guardian_name","guardian_email","guardian_phone","status","notes","photo_key"], required: ["full_name"] },
+  athletes: { table: "athletes", columns: ["full_name","birth_date","gender","license_number","inatel_number","email","phone","guardian_name","guardian_email","guardian_phone","availability","availability_reason","status","notes","photo_key"], required: ["full_name"] },
   staff: { table: "staff", columns: ["first_name","last_name","role_title","email","phone","season_id","status","notes"], required: ["first_name","last_name","role_title"] },
   "season-age-groups": { table: "season_age_groups", columns: ["season_id","age_group_id","head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id","registration_fee","monthly_fee","monthly_enabled","billing_start_month","billing_end_month"], required: ["season_id","age_group_id"] },
   registrations: { table: "athlete_registrations", columns: ["athlete_id","season_id","age_group_id","registration_date","cancellation_date","status","registration_exempt","monthly_exempt","exemption_reason","notes"], required: ["athlete_id","season_id","age_group_id"] },
