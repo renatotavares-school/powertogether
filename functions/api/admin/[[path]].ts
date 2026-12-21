@@ -4,7 +4,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-interface Env { DATABASE_URL: string; SMTP_ENCRYPTION_KEY?: string; AWS_ACCESS_KEY_ID?: string; AWS_SECRET_ACCESS_KEY?: string; AWS_ENDPOINT_URL_S3?: string; AWS_REGION?: string }
+interface Env { DATABASE_URL: string; NEON_API_KEY?: string; SMTP_ENCRYPTION_KEY?: string; AWS_ACCESS_KEY_ID?: string; AWS_SECRET_ACCESS_KEY?: string; AWS_ENDPOINT_URL_S3?: string; AWS_REGION?: string }
 interface Context { request: Request; env: Env }
 
 const authBase = "https://ep-patient-violet-bh2250ac.neonauth.c-10.eu-central-1.aws.neon.tech/powertogether/auth";
@@ -179,6 +179,62 @@ export const onRequest = async ({request,env}:Context) => {
           sql.query("SELECT id,full_name,status,email FROM public.athletes ORDER BY full_name")
         ]);
         return json({users,staff:staffRows,athletes:athleteRows});
+      }
+      if(request.method==="POST"){
+        if(!env.NEON_API_KEY)return json({error:"Falta configurar o secret NEON_API_KEY no Cloudflare para permitir a criação de contas."},503);
+        const body=await request.json() as {name?:string;email?:string;role?:string;status?:string;staff_id?:string;athlete_id?:string};
+        const name=String(body.name||"").trim(),email=String(body.email||"").trim().toLowerCase();
+        const roles=["admin","director_general","sports_director","treasurer","coach","athlete"];
+        const statuses=["approved","suspended","pending"];
+        if(!name||name.length>255||!/^\S+@\S+\.\S+$/.test(email)||email.length>256||!body.role||!roles.includes(body.role)||!body.status||!statuses.includes(body.status))return json({error:"Indica um nome, email válido, perfil e estado."},400);
+        const existing=await sql.query('SELECT id FROM neon_auth."user" WHERE lower(email)=lower($1)',[email]);
+        if(existing.length)return json({error:"Já existe uma conta com este endereço de email."},409);
+        let staffId:string|null=null,athleteId:string|null=null;
+        if(["coach","sports_director","treasurer"].includes(body.role)){
+          if(!body.staff_id)return json({error:"Seleciona o elemento de staff associado ao perfil."},400);
+          const staffRow=await sql.query("SELECT role_title,status FROM public.staff WHERE id=$1::uuid",[body.staff_id]);
+          const expected=body.role==="coach"?"Treinador":body.role==="sports_director"?"Diretor Desportivo":"Tesoureiro";
+          if(!staffRow.length||staffRow[0].status!=="active"||staffRow[0].role_title!==expected)return json({error:"O elemento de staff tem de estar ativo e ter a função "+expected+"."},400);
+          staffId=body.staff_id;
+          if(body.athlete_id){
+            const athlete=await sql.query("SELECT id FROM public.athletes WHERE id=$1::uuid AND status='active'",[body.athlete_id]);
+            if(!athlete.length)return json({error:"O atleta associado não existe ou está inativo."},400);
+            athleteId=body.athlete_id;
+          }
+        }else if(body.role==="athlete"){
+          if(!body.athlete_id)return json({error:"Seleciona o atleta associado ao perfil."},400);
+          const athlete=await sql.query("SELECT id FROM public.athletes WHERE id=$1::uuid AND status='active'",[body.athlete_id]);
+          if(!athlete.length)return json({error:"O atleta selecionado não existe ou está inativo."},400);
+          athleteId=body.athlete_id;
+        }
+        let authUserId="";
+        try{
+          const created=await fetch("https://console.neon.tech/api/v2/projects/calm-resonance-19267263/branches/br-dry-hat-bhh5ek8p/auth/users",{
+            method:"POST",headers:{"Authorization":"Bearer "+env.NEON_API_KEY,"Content-Type":"application/json"},
+            body:JSON.stringify({email,name})
+          });
+          const createdData=await created.json().catch(()=>({}));
+          if(!created.ok)throw new Error(typeof createdData.message==="string"?createdData.message:"O Neon não conseguiu criar a conta de autenticação.");
+          authUserId=String(createdData.id||createdData.user?.id||"");
+          if(!authUserId)throw new Error("O Neon criou a conta mas não devolveu o identificador.");
+          const role=body.status==="pending"?"pending":body.role;
+          await sql.query("INSERT INTO public.app_users(user_id,role,status,staff_id,athlete_id,approved_by,approved_at) VALUES($1::uuid,$2,$3,$4::uuid,$5::uuid,$6::uuid,CASE WHEN $3='approved' THEN now() ELSE NULL END)",[authUserId,role,body.status,staffId,athleteId,userId]);
+          const invite=await fetch(authBase+"/api/auth/request-password-reset",{
+            method:"POST",headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({email,redirectTo:"https://powertogether.pages.dev/"})
+          });
+          if(!invite.ok){
+            return json({success:true,invitation_sent:false,message:"Conta criada e perfil associado, mas não foi possível enviar o email para definir a password. Usa a opção de recuperação de password depois de confirmares o serviço de email.",user_id:authUserId},201);
+          }
+          return json({success:true,invitation_sent:true,user_id:authUserId},201);
+        }catch(error){
+          if(authUserId){
+            try{await fetch("https://console.neon.tech/api/v2/projects/calm-resonance-19267263/branches/br-dry-hat-bhh5ek8p/auth/users/"+encodeURIComponent(authUserId),{method:"DELETE",headers:{"Authorization":"Bearer "+env.NEON_API_KEY}});}catch{}
+          }
+          const message=error instanceof Error?error.message:"Erro ao criar utilizador.";
+          if(message.includes("duplicate key"))return json({error:"Este elemento de staff ou atleta já está associado a outra conta."},409);
+          return json({error:message},500);
+        }
       }
       if(request.method==="PUT"){
         const body=await request.json() as {user_id?:string;role?:string;status?:string;staff_id?:string;athlete_id?:string};
