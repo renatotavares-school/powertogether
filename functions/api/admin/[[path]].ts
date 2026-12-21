@@ -693,6 +693,11 @@ export const onRequest = async ({request,env}:Context) => {
           if(!birthDate){errors.push({row:index+2,message:"Não foi possível interpretar a data de nascimento."});continue;}
           const parsed=new Date(birthDate+"T00:00:00Z");if(Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==birthDate){errors.push({row:index+2,message:"Data de nascimento inválida."});continue;}
         }
+        if(isSportsDirector){
+          if(!birthDate){errors.push({row:index+2,message:"A data de nascimento é obrigatória para validar o escalão."});continue;}
+          const allowed=await sql.query("SELECT 1 FROM public.season_age_groups sag JOIN public.age_groups g ON g.id=sag.age_group_id WHERE (sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid) AND EXTRACT(YEAR FROM $2::date) BETWEEN LEAST(g.min_birth_year,g.max_birth_year) AND GREATEST(g.min_birth_year,g.max_birth_year) LIMIT 1",[account.staff_id,birthDate]);
+          if(!allowed.length){errors.push({row:index+2,message:"A data de nascimento não corresponde aos escalões atribuídos."});continue;}
+        }
         const existing=email?await sql.query("SELECT id FROM public.athletes WHERE lower(trim(email))=lower($1) LIMIT 1",[email]):[];
         if(existing.length){
           const assignments:string[]=[];const values:unknown[]=[];
