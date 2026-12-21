@@ -68,7 +68,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   const [paymentType,setPaymentType]=useState<"monthly"|"registration"|"equipment">("monthly");
   const [selectedMonths,setSelectedMonths]=useState<string[]>([]);
   const [equipmentTotal,setEquipmentTotal]=useState("");
-  const [paymentForm,setPaymentForm]=useState({amount:"",paid_at:new Date().toISOString().slice(0,10),method:"cash",reference:"",notes:""});
+  const [paymentForm,setPaymentForm]=useState({amount:"",paid_at:new Date().toISOString().slice(0,10),method:"bank_transfer",reference:"",notes:""});
   const [approving,setApproving]=useState<string>("");
   const [accessFilter,setAccessFilter]=useState<"pending"|"approved"|"all">("pending");
   const [rows,setRows]=useState<Row[]>([]); const [seasons,setSeasons]=useState<Row[]>([]); const [registrationSeason,setRegistrationSeason]=useState(""); const [registrationGroup,setRegistrationGroup]=useState(""); const [cancelTarget,setCancelTarget]=useState<Row|null>(null); const [cancelDate,setCancelDate]=useState(new Date().toISOString().slice(0,10));
