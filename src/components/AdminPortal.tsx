@@ -96,7 +96,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   const [loading,setLoading]=useState(true); const [saving,setSaving]=useState(false);
   const [error,setError]=useState(""); const [query,setQuery]=useState("");
   const [editing,setEditing]=useState<Row|null>(null); const [form,setForm]=useState<Record<string,string>>({});
-  useEffect(()=>{let objectUrl="";let cancelled=false;setAthletePhotoPreview("");if(active==="athletes"&&editing?.photo_key){authClient.getJWTToken().then(accessToken=>{if(!accessToken)throw new Error("Sessão expirada.");return fetch(`/api/admin/athlete-photo-download/${encodeURIComponent(String(editing.id))}`,{headers:{"Authorization":`Bearer ${accessToken}`}});}).then(async response=>{if(!response.ok)throw new Error("Não foi possível carregar a fotografia.");return response.blob();}).then(blob=>{if(cancelled)return;objectUrl=URL.createObjectURL(blob);setAthletePhotoPreview(objectUrl);}).catch(()=>{if(!cancelled)setAthletePhotoPreview("");});}return()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl);};},[active,editing,token]);
+  useEffect(()=>{let objectUrl="";let cancelled=false;setAthletePhotoPreview("");if(active==="athletes"&&editing?.photo_key){authClient.getSession().then(({data})=>{const current=data as {session?:{access_token?:string;token?:string}}|null;const accessToken=current?.session?.access_token||current?.session?.token||"";if(!accessToken)throw new Error("Sessão expirada.");return fetch(`/api/admin/athlete-photo-download/${encodeURIComponent(String(editing.id))}`,{headers:{"Authorization":`Bearer ${accessToken}`}});}).then(async response=>{if(!response.ok)throw new Error("Não foi possível carregar a fotografia.");return response.blob();}).then(blob=>{if(cancelled)return;objectUrl=URL.createObjectURL(blob);setAthletePhotoPreview(objectUrl);}).catch(()=>{if(!cancelled)setAthletePhotoPreview("");});}return()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl);};},[active,editing,token]);
   const current=modules.find(m=>m.key===active); const fields=current?baseFields[active as ModuleKey]:[];
   const visibleUsers=useMemo(()=>{
     const normalize=(value:unknown)=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-PT");
@@ -113,11 +113,15 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   async function request(resource:string,method="GET",body?:unknown,id?:string) {
     const url=`/api/admin/${resource}${id?`/${id}`:""}`;
     const send=async(retry:boolean)=>{
-      const accessToken=await authClient.getJWTToken();
+      const {data:sessionData}=await authClient.getSession();
+      const activeSession=sessionData as {session?:{access_token?:string;token?:string}}|null;
+      const accessToken=activeSession?.session?.access_token||activeSession?.session?.token||"";
       if(!accessToken)throw new Error("A sessão expirou. Inicia sessão novamente.");
       const response=await fetch(url,{method,headers:{"Authorization":`Bearer ${accessToken}`,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
       if(response.status===401&&retry){
-        const refreshed=await authClient.getJWTToken();
+        const {data:refreshedData}=await authClient.getSession();
+        const refreshedSession=refreshedData as {session?:{access_token?:string;token?:string}}|null;
+        const refreshed=refreshedSession?.session?.access_token||refreshedSession?.session?.token||"";
         if(refreshed&&refreshed!==accessToken)return send(false);
       }
       const data=await response.json().catch(()=>({}));
