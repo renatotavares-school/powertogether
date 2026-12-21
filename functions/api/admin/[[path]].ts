@@ -83,8 +83,8 @@ export const onRequest = async ({request,env}:Context) => {
               const idx=buffer.indexOf("\r\n");
               if(idx>=0){
                 const line=buffer.slice(0,idx);buffer=buffer.slice(idx+2);response+=line+"\n";
-                if(/^\\d{3} /.test(line))return response;
-                if(!/^\\d{3}-/.test(line))throw new Error("Resposta SMTP inválida: "+line);
+                if(/^\d{3} /.test(line))return response;
+                if(!/^\d{3}-/.test(line))throw new Error("Resposta SMTP inválida: "+line);
                 continue;
               }
               let timer:ReturnType<typeof setTimeout>|undefined;
