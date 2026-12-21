@@ -165,7 +165,30 @@ export const onRequest = async ({request,env}:Context) => {
         }
         if(!encrypted)return json({error:"Introduz a palavra-passe de aplicação do Gmail."},400);
         const saved=await sql.query("INSERT INTO public.email_settings(id,smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,smtp_password_encrypted,updated_by,updated_at) VALUES(1,$1,$2,$3,$4,$5,$6,$7,$8::uuid,now()) ON CONFLICT(id) DO UPDATE SET smtp_host=EXCLUDED.smtp_host,smtp_port=EXCLUDED.smtp_port,smtp_security=EXCLUDED.smtp_security,sender_name=EXCLUDED.sender_name,sender_email=EXCLUDED.sender_email,smtp_username=EXCLUDED.smtp_username,smtp_password_encrypted=EXCLUDED.smtp_password_encrypted,updated_by=EXCLUDED.updated_by,updated_at=now() RETURNING smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,updated_at,true AS password_configured",[host,port,security,String(body.sender_name).trim(),sender,username,encrypted,userId]);
-        return json(saved[0]);
+        let authEmailProviderSynced=false;
+        let authEmailProviderMessage="A configuração local foi guardada, mas não foi possível sincronizar o SMTP com o Neon Auth.";
+        if(env.NEON_API_KEY){
+          try{
+            const packed=Uint8Array.from(atob(encrypted),ch=>ch.charCodeAt(0));
+            const keyMaterial=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.SMTP_ENCRYPTION_KEY!));
+            const key=await crypto.subtle.importKey("raw",keyMaterial,{name:"AES-GCM"},false,["decrypt"]);
+            const passwordBytes=await crypto.subtle.decrypt({name:"AES-GCM",iv:packed.slice(0,12)},key,packed.slice(12));
+            const smtpPassword=new TextDecoder().decode(passwordBytes);
+            const neonResponse=await fetch("https://console.neon.tech/api/v2/projects/calm-resonance-19267263/branches/br-dry-hat-bhh5ek8p/auth/email_provider",{
+              method:"PATCH",
+              headers:{"Authorization":"Bearer "+env.NEON_API_KEY,"Content-Type":"application/json"},
+              body:JSON.stringify({type:"standard",host,port,username,password:smtpPassword,sender_email:sender,sender_name:String(body.sender_name).trim()})
+            });
+            if(!neonResponse.ok)throw new Error("Neon Auth respondeu com HTTP "+neonResponse.status+".");
+            authEmailProviderSynced=true;
+            authEmailProviderMessage="O SMTP Gmail foi também configurado no Neon Auth para os emails de recuperação de password.";
+          }catch(syncError){
+            authEmailProviderMessage=syncError instanceof Error?syncError.message:"Falha desconhecida ao sincronizar o SMTP com o Neon Auth.";
+          }
+        }else{
+          authEmailProviderMessage="Configura o secret NEON_API_KEY no Cloudflare para sincronizar o Gmail com o Neon Auth.";
+        }
+        return json({...saved[0],auth_email_provider_synced:authEmailProviderSynced,auth_email_provider_message:authEmailProviderMessage});
       }
       return json({error:"Método não permitido."},405);
     }catch(error){return json({error:error instanceof Error?error.message:"Erro ao guardar as configurações de email."},500);}
