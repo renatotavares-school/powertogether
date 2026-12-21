@@ -386,3 +386,12 @@
 .equipment-order-lines .equipment-line-remove{width:32px;min-width:32px;height:32px;min-height:32px;padding:0;border:0;border-radius:6px;background:transparent;color:#b42318;font-size:22px;cursor:pointer}
 .equipment-order-lines .equipment-line-remove:disabled{opacity:.25;cursor:default}
 @media(max-width:700px){.equipment-order-modal{width:calc(100vw - 20px);max-width:none}.equipment-order-scope-grid{grid-template-columns:1fr}}
+
+
+/* Keep equipment order filters and actions on a shared row */
+.finance-scope-row:has(.equipment-orders-toolbar){display:flex;align-items:flex-end;gap:16px;flex-wrap:nowrap}
+.finance-scope-row:has(.equipment-orders-toolbar)>.finance-scope-filters{display:flex;align-items:flex-end;gap:12px;flex:1 1 auto;min-width:0}
+.finance-scope-row:has(.equipment-orders-toolbar) .admin-filter{min-width:180px}
+.equipment-orders-toolbar{display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;flex:0 0 auto;width:auto;margin:0 0 0 auto}
+.equipment-orders-toolbar button{min-height:42px;white-space:nowrap}
+@media(max-width:1050px){.finance-scope-row:has(.equipment-orders-toolbar){flex-wrap:wrap}.finance-scope-row:has(.equipment-orders-toolbar)>.finance-scope-filters{flex:1 1 100%}.equipment-orders-toolbar{margin-left:auto}}
