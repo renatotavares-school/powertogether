@@ -46,7 +46,7 @@ export const onRequest = async ({request,env}:Context) => {
   const accounts=await sql.query("SELECT role,status,staff_id FROM public.app_users WHERE user_id = $1::uuid",[userId]);
   if (!accounts.length || accounts[0].status!=="approved") return json({error:"A conta não tem acesso aprovado."},403);
   const account=accounts[0];
-  const isFinanceManager=["admin","director_general","sports_director"].includes(String(account.role));
+  const isFinanceManager=["admin","director_general","sports_director","treasurer"].includes(String(account.role));
   const isSportsDirector=String(account.role)==="sports_director";
   const directorReadOnlyResources=["director-scope","document-types"];
   const directorRegistrationResources=["registrations","documents","document-upload-url","document-download"];
@@ -178,7 +178,7 @@ export const onRequest = async ({request,env}:Context) => {
       }
       if (request.method==="POST") {
         const body=await request.json() as {user_id?:string;role?:string};
-        const allowed=["director_general","sports_director","coach","athlete"];
+        const allowed=["director_general","sports_director","treasurer","coach","athlete"];
         if(!body.user_id||!body.role||!allowed.includes(body.role)) return json({error:"Seleciona o perfil a atribuir."},400);
         const found=await sql.query("SELECT athlete_id,staff_id,status FROM public.app_users WHERE user_id=$1::uuid",[body.user_id]);
         if(!found.length||found[0].status!=="pending") return json({error:"Este pedido já foi tratado ou não existe."},404);
@@ -205,6 +205,7 @@ export const onRequest = async ({request,env}:Context) => {
   if (resource==="finance") {
     try {
       if(parts[3]==="cash-flow" && request.method==="GET"){
+        if(account.role==="treasurer")return json({error:"O perfil de Tesoureiro não tem acesso à Gestão de Caixa."},403);
         if(account.role==="sports_director"&&!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
         const cashRows=await sql.query(`SELECT p.id,p.paid_at,p.amount,p.reference,p.notes,p.recorded_by_staff_id,COALESCE(d.first_name||' '||d.last_name,'Sem diretor associado') AS director_name,a.full_name AS athlete_name,COALESCE(string_agg(DISTINCT s.name||' · '||g.name,', '),'—') AS season_age_group FROM public.payments p JOIN public.athletes a ON a.id=p.athlete_id LEFT JOIN public.staff d ON d.id=p.recorded_by_staff_id LEFT JOIN public.payment_allocations pa ON pa.payment_id=p.id LEFT JOIN public.financial_charges fc ON fc.id=pa.charge_id LEFT JOIN public.athlete_registrations r ON r.id=fc.registration_id LEFT JOIN public.seasons s ON s.id=r.season_id LEFT JOIN public.age_groups g ON g.id=r.age_group_id WHERE p.method='cash' AND ($1<>'sports_director' OR (p.recorded_by_staff_id=$2::uuid AND EXISTS (SELECT 1 FROM public.payment_allocations spa JOIN public.financial_charges sfc ON sfc.id=spa.charge_id JOIN public.athlete_registrations sr ON sr.id=sfc.registration_id JOIN public.season_age_groups ssag ON ssag.season_id=sr.season_id AND ssag.age_group_id=sr.age_group_id WHERE spa.payment_id=p.id AND (ssag.sports_director_id=$2::uuid OR ssag.deputy_sports_director_id=$2::uuid)))) GROUP BY p.id,a.id,d.id ORDER BY p.paid_at DESC,p.created_at DESC`,[String(account.role),account.staff_id||null]);
         const directors=await sql.query(`SELECT d.id AS staff_id,d.first_name||' '||d.last_name AS director_name,COALESCE(SUM(p.amount),0)::numeric AS cash_balance,COUNT(p.id)::int AS payment_count FROM public.staff d LEFT JOIN public.payments p ON p.recorded_by_staff_id=d.id AND p.method='cash' AND ($1<>'sports_director' OR EXISTS (SELECT 1 FROM public.payment_allocations spa JOIN public.financial_charges sfc ON sfc.id=spa.charge_id JOIN public.athlete_registrations sr ON sr.id=sfc.registration_id JOIN public.season_age_groups ssag ON ssag.season_id=sr.season_id AND ssag.age_group_id=sr.age_group_id WHERE spa.payment_id=p.id AND (ssag.sports_director_id=$2::uuid OR ssag.deputy_sports_director_id=$2::uuid))) WHERE d.role_title='Diretor Desportivo' AND d.status='active' AND ($1<>'sports_director' OR (d.id=$2::uuid AND EXISTS (SELECT 1 FROM public.season_age_groups ssag WHERE ssag.sports_director_id=$2::uuid OR ssag.deputy_sports_director_id=$2::uuid))) GROUP BY d.id ORDER BY d.first_name,d.last_name`,[String(account.role),account.staff_id||null]);
@@ -212,7 +213,7 @@ export const onRequest = async ({request,env}:Context) => {
         return json({payments:cashRows,directors,unassigned:unassigned[0]||{amount:0,payment_count:0},can_view_all:account.role!=="sports_director"});
       }
       const scopedId=url.searchParams.get("season_age_group_id")||"";
-      const allAssociations=account.role==="admin"||account.role==="director_general"
+      const allAssociations=account.role!=="sports_director"
         ? await sql.query(`SELECT sag.id AS season_age_group_id,sag.season_id,sag.age_group_id,s.name AS season_name,g.name AS age_group_name FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id ORDER BY s.name DESC,g.name`)
         : await sql.query(`SELECT DISTINCT sag.id AS season_age_group_id,sag.season_id,sag.age_group_id,s.name AS season_name,g.name AS age_group_name FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id WHERE sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid ORDER BY s.name DESC,g.name`,[account.staff_id]);
       if(account.role==="sports_director"&&!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
@@ -224,7 +225,7 @@ export const onRequest = async ({request,env}:Context) => {
       const selected=allAssociations.find((x:any)=>String(x.season_age_group_id)===scopedId);
       if(!selected)return json({error:"Não tens permissões para esta época e escalão."},403);
       if(request.method==="DELETE"&&parts[3]==="payment"){
-        if(!["admin","sports_director"].includes(String(account.role)))return json({error:"Não tens permissões para eliminar pagamentos."},403);
+        if(!["admin","sports_director","treasurer"].includes(String(account.role)))return json({error:"Não tens permissões para eliminar pagamentos."},403);
         const paymentId=parts[4]||"";
         const chargeId=url.searchParams.get("charge_id")||"";
         if(!paymentId||!chargeId)return json({error:"Indica o pagamento e a cobrança associada."},400);
@@ -239,7 +240,7 @@ export const onRequest = async ({request,env}:Context) => {
         return json({deleted:true,payment_id:paymentId,affected_charges:affectedIds.length});
       }
       if(request.method==="DELETE"){
-        if(!["admin","sports_director"].includes(String(account.role)))return json({error:"Não tens permissões para eliminar cobranças."},403);
+        if(!["admin","sports_director","treasurer"].includes(String(account.role)))return json({error:"Não tens permissões para eliminar cobranças."},403);
         if(!id)return json({error:"Indica a cobrança a eliminar."},400);
         const target=await sql.query(`SELECT fc.id,fc.registration_id,fc.status FROM public.financial_charges fc JOIN public.athlete_registrations r ON r.id=fc.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE fc.id=$1::uuid AND sag.id=$2::uuid`,[id,scopedId]);
         if(!target.length)return json({error:"A cobrança não existe neste âmbito financeiro."},404);
@@ -255,7 +256,7 @@ export const onRequest = async ({request,env}:Context) => {
         const payments=await sql.query(`SELECT DISTINCT p.*,a.full_name AS athlete_name FROM public.payments p JOIN public.athletes a ON a.id=p.athlete_id JOIN public.payment_allocations pa ON pa.payment_id=p.id JOIN public.financial_charges fc ON fc.id=pa.charge_id JOIN public.athlete_registrations r ON r.id=fc.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE sag.id=$1::uuid ORDER BY p.paid_at DESC,p.created_at DESC`,[scopedId]);
         const notifications=await sql.query("SELECT id,athlete_name,season_name,age_group_name,recipient,subject,message,sent_at FROM public.financial_email_notifications WHERE season_age_group_id=$1::uuid ORDER BY sent_at DESC",[scopedId]);
         const disclaimerRows=await sql.query("SELECT payment_disclaimer FROM public.email_settings WHERE id=1");
-        return json({associations:allAssociations,selected_association:selected,charges,athletes,totals:totals[0],payments,notifications,can_delete_charges:["admin","sports_director"].includes(String(account.role)),payment_disclaimer:String(disclaimerRows[0]?.payment_disclaimer||"")});
+        return json({associations:allAssociations,selected_association:selected,charges,athletes,totals:totals[0],payments,notifications,can_delete_charges:["admin","sports_director","treasurer"].includes(String(account.role)),payment_disclaimer:String(disclaimerRows[0]?.payment_disclaimer||"")});
       }
       if(request.method==="POST"){
         const body=await request.json() as {action?:string;athlete_id?:string;registration_id?:string;amount?:number;charge_amount?:number;equipment_charge_id?:string;charge_type?:string;month_charge_ids?:string[];paid_at?:string;method?:string;reference?:string;notes?:string;description?:string;due_date?:string};
