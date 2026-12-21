@@ -71,6 +71,7 @@ export const onRequest = async ({request,env}:Context) => {
           const passwordBytes=await crypto.subtle.decrypt({name:"AES-GCM",iv:packed.slice(0,12)},key,packed.slice(12));
           const password=new TextDecoder().decode(passwordBytes);
           let socket=connect({hostname:String(row.smtp_host),port:Number(row.smtp_port)},{secureTransport:row.smtp_security==="tls"?"on":"starttls"});
+          await socket.opened;
           let reader=socket.readable.getReader();let writer=socket.writable.getWriter();let buffer="";
           const readResponse=async()=>{let response="";while(true){let timer:ReturnType<typeof setTimeout>|undefined;const chunk=await Promise.race([reader.read(),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error("Tempo limite excedido ao aguardar resposta do servidor SMTP.")),12000);})]).finally(()=>{if(timer)clearTimeout(timer);});if(chunk.done)throw new Error("O servidor SMTP fechou a ligação.");buffer+=new TextDecoder().decode(chunk.value);const idx=buffer.indexOf("\r\n");if(idx<0)continue;const line=buffer.slice(0,idx);buffer=buffer.slice(idx+2);response+=line+"\n";if(/^\d{3} /.test(line))return response;if(!/^\d{3}-/.test(line))throw new Error("Resposta SMTP inválida: "+line);}};
           const send=async(command:string)=>{await writer.write(new TextEncoder().encode(command+"\r\n"));return readResponse();};
@@ -79,7 +80,7 @@ export const onRequest = async ({request,env}:Context) => {
           expect(await send("EHLO powertogether.pages.dev"),[250]);
           if(row.smtp_security==="starttls"){
             const ehlo=await send("STARTTLS");expect(ehlo,[220]);
-            reader.releaseLock();writer.releaseLock();socket=socket.startTls();reader=socket.readable.getReader();writer=socket.writable.getWriter();buffer="";
+            reader.releaseLock();writer.releaseLock();socket=socket.startTls();await socket.opened;reader=socket.readable.getReader();writer=socket.writable.getWriter();buffer="";
             expect(await send("EHLO powertogether.pages.dev"),[250]);
           }
           expect(await send("AUTH LOGIN"),[334]);
