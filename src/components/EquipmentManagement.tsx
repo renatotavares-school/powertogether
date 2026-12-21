@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ClipboardEvent } from "react";
 import ExcelJS from "exceljs";
-import { Plus, RefreshCw, Package, Pencil, Eye, Check, X, ClipboardList } from "lucide-react";
+import { Plus, RefreshCw, Package, Pencil, Eye, Check, X, Ban, ClipboardList } from "lucide-react";
 
 type Item={id:string;season_id:string;season_name?:string;sku?:string;name:string;category:string;description?:string;sizes:string[];unit_price:number|string;customizable:boolean;personalization_fields:string[];active:boolean;image_file_key?:string|null;image_url?:string|null};
 type Registration={registration_id:string;season_id:string;age_group_id:string;athlete_id:string;athlete_name:string;season_name:string;age_group_name:string;season_age_group_id:string};
