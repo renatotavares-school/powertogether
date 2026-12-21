@@ -319,3 +319,8 @@
 .admin-callup-unavailable strong,.admin-callup-unavailable small{color:#dc2626}
 .admin-callup-unavailable small{display:block;margin-top:3px;font-size:.82em}
 .admin-callup-item input:disabled{cursor:not-allowed;opacity:.55}
+
+
+.registration-availability-pill{display:inline-flex;align-items:center;padding:5px 10px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap}
+.registration-availability-pill.is-available{background:#dcfce7;color:#15803d}
+.registration-availability-pill.is-unavailable{background:#fee2e2;color:#b91c1c}
