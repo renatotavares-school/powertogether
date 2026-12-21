@@ -116,10 +116,10 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     setLoading(true);setError("");
     try {
       if(coach){
-        const list:Row[]=await request("registrations");
-        const scopedSeasons:Row[]=list.filter((x,i,all)=>all.findIndex(y=>String(y.season_id)===String(x.season_id))===i).map(x=>({id:String(x.season_id),name:x.season_name,status:x.season_status}));
-        const scopedGroups:Row[]=list.filter((x,i,all)=>all.findIndex(y=>String(y.age_group_id)===String(x.age_group_id))===i).map(x=>({id:String(x.age_group_id),name:x.age_group_name}));
-        const scoped:Row[]=list.filter((x,i,all)=>all.findIndex(y=>String(y.season_id)===String(x.season_id)&&String(y.age_group_id)===String(x.age_group_id))===i).map(x=>({id:String(x.season_id)+"-"+String(x.age_group_id),season_id:x.season_id,age_group_id:x.age_group_id,season_name:x.season_name,age_group_name:x.age_group_name}));
+        const [list,scope]:[Row[],Row[]]=await Promise.all([request("registrations"),request("season-age-groups")]);
+        const scopedSeasons:Row[]=scope.filter((x,i,all)=>all.findIndex(y=>String(y.season_id)===String(x.season_id))===i).map(x=>({id:String(x.season_id),name:x.season_name,status:x.season_status}));
+        const scopedGroups:Row[]=scope.filter((x,i,all)=>all.findIndex(y=>String(y.age_group_id)===String(x.age_group_id))===i).map(x=>({id:String(x.age_group_id),name:x.age_group_name}));
+        const scoped:Row[]=scope.map(x=>({id:String(x.season_id)+"-"+String(x.age_group_id),season_id:x.season_id,age_group_id:x.age_group_id,season_name:x.season_name,age_group_name:x.age_group_name}));
         const athleteRows:Row[]=list.filter((x,i,all)=>all.findIndex(y=>String(y.athlete_id)===String(x.athlete_id))===i).map(x=>({id:String(x.athlete_id),full_name:x.athlete_name}));
         setRows(list);setSeasons(scopedSeasons);setGroups(scopedGroups);setSeasonGroups(scoped);setAthletes(athleteRows);setStaff([]);setDocumentTypes([]);setRegistrationsForOptions(list);setDocuments([]);
         if(active==="registrations"&&(!registrationSeason||registrationSeason==="*"||!scopedSeasons.some(x=>String(x.id)===registrationSeason)))setRegistrationSeason(String(scopedSeasons.find(x=>x.status==="active")?.id||"*"));
