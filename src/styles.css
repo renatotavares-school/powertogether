@@ -414,3 +414,12 @@
 .equipment-orders-filter-actions .equipment-orders-toolbar{display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;flex:0 0 auto;width:auto;margin:0 0 0 auto}
 .equipment-orders-filter-actions .equipment-orders-toolbar button{min-height:42px;white-space:nowrap}
 @media(max-width:1050px){.equipment-orders-filter-actions{flex-wrap:wrap}.equipment-orders-filter-actions>.finance-scope-filters{flex:1 1 100%}.equipment-orders-filter-actions .equipment-orders-toolbar{margin-left:auto}}
+
+
+.equipment-purchase-modal{width:min(1120px,calc(100vw - 40px));max-width:1120px}
+.equipment-purchase-modal .admin-table-wrap{max-height:55vh;overflow:auto}
+.equipment-purchase-modal .admin-table td:first-child,.equipment-purchase-modal .admin-table th:first-child{width:44px;text-align:center}
+.equipment-purchase-modal input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:var(--primary,#2878dc)}
+.equipment-orders-filter-actions>.finance-scope-filters{flex:1 1 auto;gap:10px}
+.equipment-orders-filter-actions .admin-filter{flex:0 1 190px;min-width:130px;max-width:210px}
+.equipment-orders-filter-actions .equipment-orders-toolbar{margin-left:auto}
