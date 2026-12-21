@@ -127,7 +127,10 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       });
       setNewChargeOpen(false);
       setNewChargeForm({charge_type:"equipment",description:"Equipamento",amount:"",due_date:new Date().toISOString().slice(0,10)});
-      await loadFinance(financeAssociation);
+      const refreshed=await request("finance?season_age_group_id="+encodeURIComponent(financeAssociation));
+      setFinance(refreshed);
+      const updated=(refreshed.athletes||[]).find((row:Row)=>String(row.registration_id)===String(detailRegistration.registration_id));
+      if(updated)setDetailRegistration(updated);
     }catch(e){setError(e instanceof Error?e.message:"Não foi possível criar a cobrança.");}
     finally{setSaving(false);}
   }
