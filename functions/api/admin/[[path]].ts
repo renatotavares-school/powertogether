@@ -473,7 +473,7 @@ export const onRequest = async ({request,env}:Context) => {
   }
   if(resource==="director-scope" && isSportsDirector && request.method==="GET"){
     if(!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
-    const assigned=await sql.query(`SELECT DISTINCT sag.id AS season_age_group_id,sag.season_id,sag.age_group_id,s.name AS season_name,s.status AS season_status,g.name AS age_group_name FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id WHERE sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid ORDER BY s.name DESC,g.name`,[account.staff_id]);
+    const assigned=await sql.query(`SELECT DISTINCT sag.id AS season_age_group_id,sag.season_id,sag.age_group_id,s.name AS season_name,s.status AS season_status,g.name AS age_group_name,g.min_birth_year,g.max_birth_year FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id WHERE sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid ORDER BY s.name DESC,g.name`,[account.staff_id]);
     return json(assigned);
   }
   if (resource==="finance") {
@@ -767,7 +767,9 @@ export const onRequest = async ({request,env}:Context) => {
     if (request.method==="GET") {
       let result: unknown[];
       if (resource==="athletes") {
-        result=await sql.query("SELECT * FROM public.athletes ORDER BY full_name");
+        result=isSportsDirector
+          ? await sql.query("SELECT DISTINCT a.* FROM public.athletes a JOIN public.season_age_groups sag ON (sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid) JOIN public.age_groups g ON g.id=sag.age_group_id WHERE a.birth_date IS NOT NULL AND EXTRACT(YEAR FROM a.birth_date) BETWEEN LEAST(g.min_birth_year,g.max_birth_year) AND GREATEST(g.min_birth_year,g.max_birth_year) ORDER BY a.full_name",[account.staff_id])
+          : await sql.query("SELECT * FROM public.athletes ORDER BY full_name");
       } else if (resource==="staff") {
         result=await sql.query("SELECT p.*, s.name AS season_name FROM public.staff p LEFT JOIN public.seasons s ON s.id=p.season_id ORDER BY p.last_name, p.first_name");
       } else if (resource==="season-age-groups") {
@@ -819,6 +821,12 @@ export const onRequest = async ({request,env}:Context) => {
       }
       if(resource==="season-age-groups"){const roleByField:Record<string,string>={head_coach_id:"Treinador",assistant_coach_id:"Treinador",sports_director_id:"Diretor Desportivo",deputy_sports_director_id:"Diretor Desportivo"};for(const [field,expectedRole] of Object.entries(roleByField)){if(Object.prototype.hasOwnProperty.call(body,field)&&body[field]){const assigned=await sql.query("SELECT role_title,status FROM public.staff WHERE id=$1::uuid",[body[field]]);if(!assigned.length||assigned[0].status!=="active"||assigned[0].role_title!==expectedRole)return json({error:`O campo ${field==="head_coach_id"?"Treinador principal":field==="assistant_coach_id"?"Treinador adjunto":field==="sports_director_id"?"Diretor desportivo":"Sub-diretor desportivo"} só pode receber um elemento ativo com a função ${expectedRole}.`},400);}}}
       if(resource==="athletes"){
+        if(isSportsDirector){
+          const birthDate=String(body.birth_date||"").slice(0,10);
+          if(!/^\d{4}-\d{2}-\d{2}$/.test(birthDate))return json({error:"A data de nascimento é obrigatória para validar o escalão."},400);
+          const allowed=await sql.query("SELECT 1 FROM public.season_age_groups sag JOIN public.age_groups g ON g.id=sag.age_group_id WHERE (sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid) AND EXTRACT(YEAR FROM $2::date) BETWEEN LEAST(g.min_birth_year,g.max_birth_year) AND GREATEST(g.min_birth_year,g.max_birth_year) LIMIT 1",[account.staff_id,birthDate]);
+          if(!allowed.length)return json({error:"A data de nascimento não corresponde ao intervalo de anos de nascimento dos escalões que te estão atribuídos."},403);
+        }
         for(const field of ["email","guardian_email"]){const value=body[field];if(value&&typeof value==="string"&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))return json({error:`O campo ${field==="email"?"Email":"Email do encarregado"} não tem um formato válido.`},400);}
         for(const field of ["phone","guardian_phone"]){const value=body[field];if(value&&typeof value==="string"){const digits=value.replace(/\D/g,"");if(digits.length<9||digits.length>15)return json({error:`O campo ${field==="phone"?"Telemóvel":"Telemóvel do encarregado"} deve ter entre 9 e 15 dígitos.`},400);}}
         if(body.gender&&!["F","M","Other"].includes(String(body.gender)))return json({error:"Seleciona um género válido."},400);
