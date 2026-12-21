@@ -256,3 +256,17 @@
   .login-card .intro{font-size:13px}
   .login-card .help-text{font-size:11px}
 }
+
+
+/* Configurações de email: mensagens compactas e alinhadas com o estilo da administração */
+.email-security-note{margin-top:16px;padding:12px 14px;border:1px solid #e3eaf2;border-radius:8px;background:#f8fafc;color:#52647a;font-size:12px;line-height:1.55}
+.email-security-note strong{display:block;margin-bottom:4px;color:#263d59;font-size:12px;font-weight:700}
+.email-security-note p{margin:0;font-size:12px;line-height:1.55}
+.email-security-note code{font-size:11px}
+.email-settings-actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px;margin-top:22px;padding-top:16px;border-top:1px solid #edf1f5}
+.email-settings-actions .finance-heading-actions{justify-content:flex-end;flex-wrap:wrap}
+.email-settings-status{color:#66778c;font-size:11px;line-height:1.45;text-align:right}
+.email-test-success,.email-test-error{margin-top:12px;padding:10px 12px;border:1px solid;border-radius:7px;font-size:11px;line-height:1.5}
+.email-test-success{border-color:#cfe7d7;background:#f3faf5;color:#28633b}
+.email-test-error{border-color:#f1cbc8;background:#fff4f3;color:#a33d37}
+@media(max-width:600px){.email-settings-actions{align-items:stretch}.email-settings-actions .finance-heading-actions{width:100%;flex-direction:column}.email-settings-actions .finance-heading-actions button{width:100%}.email-settings-status{text-align:left}}
