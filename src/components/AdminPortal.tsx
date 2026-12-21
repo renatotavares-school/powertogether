@@ -159,7 +159,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
         columns.forEach((key,col)=>{const cell=row.getCell(col);let value=cell.value;
           if(key==="birth_date"&&value){if(value instanceof Date)value=value.toISOString().slice(0,10);else if(typeof value==="number"){const d=new Date(Date.UTC(1899,11,30)+value*86400000);value=d.toISOString().slice(0,10);}else{const raw=String(value).trim();const match=raw.match(/^(\\d{1,2})[./-](\\d{1,2})[./-](\\d{4})$/);if(match)value=match[3]+"-"+match[2].padStart(2,"0")+"-"+match[1].padStart(2,"0");}}
           if(value&&typeof value==="object"&&"text" in value)value=(value as {text:string}).text;
-          obj[key]=value==null?"":String(value).trim();if(obj[key]!=="")populated=true;
+          obj[key]=value==null?"":String(value).trim();if(key==="email"||key==="guardian_email")obj[key]=String(obj[key]).trim().toLowerCase();if(obj[key]!=="")populated=true;
         });
         if(populated){if(!obj.status)obj.status="active";parsed.push(obj);}
       }
