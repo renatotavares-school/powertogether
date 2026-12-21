@@ -170,6 +170,49 @@ export const onRequest = async ({request,env}:Context) => {
       return json({error:"Método não permitido."},405);
     }catch(error){return json({error:error instanceof Error?error.message:"Erro ao guardar as configurações de email."},500);}
   }
+  if (resource==="users") {
+    try {
+      if(request.method==="GET"){
+        const [users,staffRows,athleteRows]=await Promise.all([
+          sql.query(`SELECT n.id AS user_id,n.name,n.email,n.created_at,COALESCE(u.role,'pending') AS role,COALESCE(u.status,'pending') AS status,u.staff_id,u.athlete_id,u.phone,u.approved_at,u.approved_by,s.first_name AS staff_first_name,s.last_name AS staff_last_name,s.role_title,a.full_name AS athlete_full_name,approver.name AS approved_by_name FROM neon_auth."user" n LEFT JOIN public.app_users u ON u.user_id=n.id LEFT JOIN public.staff s ON s.id=u.staff_id LEFT JOIN public.athletes a ON a.id=u.athlete_id LEFT JOIN neon_auth."user" approver ON approver.id=u.approved_by ORDER BY n.created_at DESC`),
+          sql.query("SELECT id,first_name,last_name,role_title,status,email FROM public.staff ORDER BY last_name,first_name"),
+          sql.query("SELECT id,full_name,status,email FROM public.athletes ORDER BY full_name")
+        ]);
+        return json({users,staff:staffRows,athletes:athleteRows});
+      }
+      if(request.method==="PUT"){
+        const body=await request.json() as {user_id?:string;role?:string;status?:string;staff_id?:string;athlete_id?:string};
+        const roles=["admin","director_general","sports_director","treasurer","coach","athlete","pending"];
+        const statuses=["approved","suspended","pending"];
+        if(!body.user_id||!body.role||!roles.includes(body.role)||!body.status||!statuses.includes(body.status))return json({error:"Confirma o utilizador, perfil e estado do acesso."},400);
+        const target=await sql.query('SELECT id FROM neon_auth."user" WHERE id=$1::uuid',[body.user_id]);
+        if(!target.length)return json({error:"Conta de autenticação não encontrada."},404);
+        if(body.user_id===userId&&(body.status!=="approved"||body.role!=="admin"))return json({error:"Não podes suspender a tua própria conta nem retirar o teu perfil de Administrador."},409);
+        if(body.status==="approved"&&body.role==="pending")return json({error:"Seleciona um perfil antes de ativar o acesso."},400);
+        let staffId:string|null=null,athleteId:string|null=null;
+        if(["coach","sports_director","treasurer"].includes(body.role)){
+          if(!body.staff_id)return json({error:"Seleciona o elemento de staff associado ao perfil."},400);
+          const staffRow=await sql.query("SELECT role_title,status FROM public.staff WHERE id=$1::uuid",[body.staff_id]);
+          const expected=body.role==="coach"?"Treinador":body.role==="sports_director"?"Diretor Desportivo":"Tesoureiro";
+          if(!staffRow.length||staffRow[0].status!=="active"||staffRow[0].role_title!==expected)return json({error:"O elemento de staff tem de estar ativo e ter a função "+expected+"."},400);
+          staffId=body.staff_id;
+        }else if(body.role==="athlete"){
+          if(!body.athlete_id)return json({error:"Seleciona o atleta associado ao perfil."},400);
+          const athlete=await sql.query("SELECT id FROM public.athletes WHERE id=$1::uuid AND status='active'",[body.athlete_id]);
+          if(!athlete.length)return json({error:"O atleta selecionado não existe ou está inativo."},400);
+          athleteId=body.athlete_id;
+        }
+        const role=body.status==="pending"?"pending":body.role;
+        const saved=await sql.query("INSERT INTO public.app_users(user_id,role,status,staff_id,athlete_id,approved_by,approved_at) VALUES($1::uuid,$2,$3,$4::uuid,$5::uuid,$6::uuid,CASE WHEN $3='approved' THEN now() ELSE NULL END) ON CONFLICT(user_id) DO UPDATE SET role=EXCLUDED.role,status=EXCLUDED.status,staff_id=EXCLUDED.staff_id,athlete_id=EXCLUDED.athlete_id,approved_by=CASE WHEN EXCLUDED.status='approved' THEN EXCLUDED.approved_by ELSE app_users.approved_by END,approved_at=CASE WHEN EXCLUDED.status='approved' THEN COALESCE(app_users.approved_at,now()) ELSE app_users.approved_at END RETURNING user_id,role,status,staff_id,athlete_id,approved_at",[body.user_id,role,body.status,staffId,athleteId,userId]);
+        return json(saved[0]);
+      }
+      return json({error:"Método não permitido."},405);
+    }catch(error){
+      const message=error instanceof Error?error.message:"Erro ao gerir utilizadores.";
+      if(message.includes("duplicate key"))return json({error:"Este elemento de staff ou atleta já está associado a outra conta."},409);
+      return json({error:"Não foi possível gerir o utilizador."},500);
+    }
+  }
   if (resource==="access-requests") {
     try {
       if (request.method==="GET") {
@@ -183,10 +226,10 @@ export const onRequest = async ({request,env}:Context) => {
         const found=await sql.query("SELECT athlete_id,staff_id,status FROM public.app_users WHERE user_id=$1::uuid",[body.user_id]);
         if(!found.length||found[0].status!=="pending") return json({error:"Este pedido já foi tratado ou não existe."},404);
         if(body.role==="athlete"&&!found[0].athlete_id) return json({error:"A conta não está associada a um atleta."},400);
-        if(["coach","sports_director"].includes(body.role)) {
+        if(["coach","sports_director","treasurer"].includes(body.role)) {
           if(!found[0].staff_id) return json({error:"A conta não está associada a um elemento do staff."},400);
           const staffRow=await sql.query("SELECT role_title,status FROM public.staff WHERE id=$1::uuid",[found[0].staff_id]);
-          const expected=body.role==="coach"?"Treinador":"Diretor Desportivo";
+          const expected=body.role==="coach"?"Treinador":body.role==="sports_director"?"Diretor Desportivo":"Tesoureiro";
           if(!staffRow.length||staffRow[0].status!=="active"||staffRow[0].role_title!==expected) return json({error:"A função selecionada não corresponde ao registo de staff associado."},400);
         }
         const updated=await sql.query("UPDATE public.app_users SET role=$1,status='approved',approved_by=$2::uuid,approved_at=now() WHERE user_id=$3::uuid AND status='pending' RETURNING user_id,role,status",[body.role,userId,body.user_id]);
