@@ -675,6 +675,29 @@ export const onRequest = async ({request,env}:Context) => {
       return json({error:"Método não permitido."},405);
     }catch(error){return json({error:error instanceof Error?error.message:"Erro ao processar operação financeira."},400);}
   }
+  if(resource==="coach-dashboard"){
+    if(request.method!=="GET")return json({error:"Método não permitido."},405);
+    if(account.role!=="coach"||!account.staff_id)return json({error:"Este resumo está disponível apenas para treinadores associados a um registo de staff."},403);
+    try{
+      const available=await sql.query(`SELECT COUNT(DISTINCT r.id)::int AS available_athletes
+      FROM public.athlete_registrations r
+      JOIN public.athletes a ON a.id=r.athlete_id
+      JOIN public.seasons s ON s.id=r.season_id
+      JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id
+      WHERE r.status='active' AND r.availability='available' AND a.status='active' AND s.status='active'
+      AND (sag.head_coach_id=$1::uuid OR sag.assistant_coach_id=$1::uuid)`,[account.staff_id]);
+      const next=await sql.query(`SELECT cg.id,cg.scheduled_at,cg.opponent,cg.city,cg.pavilion,c.name AS competition_name
+      FROM public.competition_games cg
+      JOIN public.competitions c ON c.id=cg.competition_id
+      JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id
+      JOIN public.seasons s ON s.id=sag.season_id
+      WHERE s.status='active' AND cg.status IN ('scheduled','postponed') AND cg.scheduled_at>=now()
+      AND (sag.head_coach_id=$1::uuid OR sag.assistant_coach_id=$1::uuid)
+      ORDER BY cg.scheduled_at ASC LIMIT 1`,[account.staff_id]);
+      const days=next.length?Math.max(0,Math.ceil((new Date(String(next[0].scheduled_at)).getTime()-Date.now())/86400000)):null;
+      return json({available_athletes:Number(available[0]?.available_athletes||0),next_game:next[0]||null,days_until_next_game:days});
+    }catch(error){return json({error:error instanceof Error?error.message:"Não foi possível carregar o dashboard do treinador."},500);}
+  }
   if (!config && !["document-upload-url","document-download","athlete-photo-upload-url","athlete-photo-download","athlete-import","access-requests","director-scope"].includes(resource)) return json({error:"Recurso não encontrado."},404);
 
   try {
