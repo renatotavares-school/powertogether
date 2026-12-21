@@ -47,11 +47,12 @@ export const onRequest = async ({request,env}:Context) => {
   if (!accounts.length || accounts[0].status!=="approved") return json({error:"A conta não tem acesso aprovado."},403);
   const account=accounts[0];
   const isFinanceManager=["admin","director_general","sports_director","treasurer"].includes(String(account.role));
+  const isCoach=String(account.role)==="coach";
   const isSportsDirector=String(account.role)==="sports_director";
   const directorReadOnlyResources=["director-scope","document-types"];
   const directorRegistrationResources=["registrations","documents","document-upload-url","document-download"];
   if(resource==="finance"){
-    if(!isFinanceManager)return json({error:"Não tens permissões para gerir a área financeira."},403);
+    if(!isFinanceManager&&!(isCoach&&request.method==="GET"))return json({error:"Não tens permissões para consultar a área financeira."},403);
   } else if(isSportsDirector && resource==="director-scope" && request.method==="GET") {
     // Metadata required to populate only the season/age-group assignments available to this director.
   } else if(isSportsDirector && resource==="athletes" && ["GET","POST","PUT"].includes(request.method)) {
@@ -353,11 +354,11 @@ export const onRequest = async ({request,env}:Context) => {
   }
 
   if(resource==="competitions" || resource==="competition-games"){
-    if(account.role!=="admin")return json({error:"Apenas o administrador pode gerir competições e jogos."},403);
+    if(account.role!=="admin"&&!(isCoach&&request.method==="GET"))return json({error:"Não tens permissões para consultar competições e jogos."},403);
     try{
       if(resource==="competitions"){
         if(request.method==="GET"){
-          const rows=await sql.query("SELECT c.*,sag.season_id,sag.age_group_id,s.name AS season_name,g.name AS age_group_name,(SELECT COUNT(*)::int FROM public.competition_games cg WHERE cg.competition_id=c.id) AS games_count FROM public.competitions c JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id ORDER BY s.name DESC,g.name,c.name");
+          const rows=await sql.query("SELECT c.*,sag.season_id,sag.age_group_id,s.name AS season_name,s.status AS season_status,g.name AS age_group_name,(SELECT COUNT(*)::int FROM public.competition_games cg WHERE cg.competition_id=c.id) AS games_count FROM public.competitions c JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id ORDER BY s.name DESC,g.name,c.name");
           return json(rows);
         }
         if(request.method==="POST" || request.method==="PUT"){
