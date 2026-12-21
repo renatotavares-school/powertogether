@@ -204,6 +204,13 @@ export const onRequest = async ({request,env}:Context) => {
   }
   if (resource==="finance") {
     try {
+      if(parts[3]==="cash-flow" && request.method==="GET"){
+        if(account.role==="sports_director"&&!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
+        const cashRows=await sql.query(`SELECT p.id,p.paid_at,p.amount,p.reference,p.notes,p.recorded_by_staff_id,COALESCE(d.first_name||' '||d.last_name,'Sem diretor associado') AS director_name,a.full_name AS athlete_name,COALESCE(string_agg(DISTINCT s.name||' · '||g.name,', '),'—') AS season_age_group FROM public.payments p JOIN public.athletes a ON a.id=p.athlete_id LEFT JOIN public.staff d ON d.id=p.recorded_by_staff_id LEFT JOIN public.payment_allocations pa ON pa.payment_id=p.id LEFT JOIN public.financial_charges fc ON fc.id=pa.charge_id LEFT JOIN public.athlete_registrations r ON r.id=fc.registration_id LEFT JOIN public.seasons s ON s.id=r.season_id LEFT JOIN public.age_groups g ON g.id=r.age_group_id WHERE p.method='cash' AND ($1<>'sports_director' OR (p.recorded_by_staff_id=$2::uuid AND EXISTS (SELECT 1 FROM public.athlete_registrations sr JOIN public.season_age_groups ssag ON ssag.season_id=sr.season_id AND ssag.age_group_id=sr.age_group_id WHERE sr.athlete_id=p.athlete_id AND (ssag.sports_director_id=$2::uuid OR ssag.deputy_sports_director_id=$2::uuid)))) GROUP BY p.id,a.id,d.id ORDER BY p.paid_at DESC,p.created_at DESC`,[String(account.role),account.staff_id||null]);
+        const directors=await sql.query(`SELECT d.id AS staff_id,d.first_name||' '||d.last_name AS director_name,COALESCE(SUM(p.amount),0)::numeric AS cash_balance,COUNT(p.id)::int AS payment_count FROM public.staff d LEFT JOIN public.payments p ON p.recorded_by_staff_id=d.id AND p.method='cash' WHERE d.role_title='Diretor Desportivo' AND d.status='active' AND ($1<>'sports_director' OR d.id=$2::uuid) GROUP BY d.id ORDER BY d.first_name,d.last_name`,[String(account.role),account.staff_id||null]);
+        const unassigned=account.role==="admin"||account.role==="director_general"?await sql.query("SELECT COALESCE(SUM(amount),0)::numeric AS amount,COUNT(*)::int AS payment_count FROM public.payments WHERE method='cash' AND recorded_by_staff_id IS NULL"):[{amount:0,payment_count:0}];
+        return json({payments:cashRows,directors,unassigned:unassigned[0]||{amount:0,payment_count:0},can_view_all:account.role!=="sports_director"});
+      }
       const scopedId=url.searchParams.get("season_age_group_id")||"";
       const allAssociations=account.role==="admin"||account.role==="director_general"
         ? await sql.query(`SELECT sag.id AS season_age_group_id,sag.season_id,sag.age_group_id,s.name AS season_name,g.name AS age_group_name FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id ORDER BY s.name DESC,g.name`)
@@ -336,7 +343,7 @@ export const onRequest = async ({request,env}:Context) => {
               allocations.push({charge_id:String(created[0].id),amount:Number(body.amount)});
             }
           }else return json({error:"Seleciona o tipo de pagamento."},400);
-          const payment=await sql.query("INSERT INTO public.payments(athlete_id,paid_at,amount,method,reference,notes) VALUES($1::uuid,COALESCE($2::date,CURRENT_DATE),$3,$4,$5,$6) RETURNING *",[body.athlete_id,body.paid_at||null,body.amount,body.method,body.reference||null,body.notes||null]);
+          const payment=await sql.query("INSERT INTO public.payments(athlete_id,paid_at,amount,method,reference,notes,recorded_by_user_id,recorded_by_staff_id) VALUES($1::uuid,COALESCE($2::date,CURRENT_DATE),$3,$4,$5,$6,$7::uuid,$8::uuid) RETURNING *",[body.athlete_id,body.paid_at||null,body.amount,body.method,body.reference||null,body.notes||null,userId,account.staff_id||null]);
           for(const item of allocations){
             await sql.query("INSERT INTO public.payment_allocations(payment_id,charge_id,amount) VALUES($1::uuid,$2::uuid,$3)",[payment[0].id,item.charge_id,item.amount]);
             await sql.query("UPDATE public.financial_charges SET status=CASE WHEN (SELECT COALESCE(SUM(amount),0) FROM public.payment_allocations WHERE charge_id=$1::uuid)>=amount THEN 'paid' WHEN (SELECT COALESCE(SUM(amount),0) FROM public.payment_allocations WHERE charge_id=$1::uuid)>0 THEN 'partial' ELSE 'open' END,updated_at=now() WHERE id=$1::uuid",[item.charge_id]);
