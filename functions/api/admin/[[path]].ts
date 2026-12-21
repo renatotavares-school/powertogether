@@ -422,11 +422,13 @@ export const onRequest = async ({request,env}:Context) => {
             return json(created[0],201);
           }
           if(!id)return json({error:"Identificador da competição em falta."},400);
+          if(account.role==="sports_director"){const allowed=await sql.query("SELECT 1 FROM public.competitions c JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id WHERE c.id=$1::uuid AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)",[id,account.staff_id]);if(!allowed.length)return json({error:"Só podes gerir competições da tua época e escalão atribuídos."},403);}
           const updated=await sql.query("UPDATE public.competitions SET name=$1,organizer=$2,notes=$3,status=$4,updated_at=now() WHERE id=$5::uuid RETURNING *",[name,String(body.organizer||"").trim()||null,String(body.notes||"").trim()||null,body.status||"active",id]);
           return updated.length?json(updated[0]):json({error:"Competição não encontrada."},404);
         }
         if(request.method==="DELETE"){
           if(!id)return json({error:"Identificador da competição em falta."},400);
+          if(account.role==="sports_director"){const allowed=await sql.query("SELECT 1 FROM public.competitions c JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id WHERE c.id=$1::uuid AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)",[id,account.staff_id]);if(!allowed.length)return json({error:"Só podes gerir competições da tua época e escalão atribuídos."},403);}
           const deleted=await sql.query("DELETE FROM public.competitions WHERE id=$1::uuid RETURNING id",[id]);
           return deleted.length?json({success:true}):json({error:"Competição não encontrada."},404);
         }
@@ -441,6 +443,7 @@ export const onRequest = async ({request,env}:Context) => {
           const body=await request.json() as {competition_id?:string;game_number?:string;scheduled_at?:string;opponent?:string;city?:string;pavilion?:string;home_away?:string;power_score?:number|string|null;opponent_score?:number|string|null;status?:string;notes?:string};
           const opponent=String(body.opponent||"").trim(),date=String(body.scheduled_at||"");
           if(!body.competition_id||!opponent||!date||!Number.isFinite(Date.parse(date))||!["home","away"].includes(String(body.home_away)))return json({error:"Preenche a data/hora, adversário e se o jogo é em casa ou fora."},400);
+          if(account.role==="sports_director"){const allowed=await sql.query("SELECT 1 FROM public.competitions c JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id WHERE c.id=$1::uuid AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)",[body.competition_id,account.staff_id]);if(!allowed.length)return json({error:"Só podes gerir jogos das tuas competições atribuídas."},403);}
           const status=String(body.status||"scheduled"),powerScore=body.power_score===""||body.power_score==null?null:Number(body.power_score),opponentScore=body.opponent_score===""||body.opponent_score==null?null:Number(body.opponent_score);
           if(!["scheduled","played","postponed","cancelled"].includes(status))return json({error:"Estado do jogo inválido."},400);
           if(status==="played"&&(!Number.isInteger(powerScore)||!Number.isInteger(opponentScore)||powerScore!<0||opponentScore!<0))return json({error:"Para marcar o jogo como realizado, indica os dois resultados."},400);
@@ -450,6 +453,7 @@ export const onRequest = async ({request,env}:Context) => {
         if(request.method==="PUT"){
           if(!id)return json({error:"Identificador do jogo em falta."},400);
           const body=await request.json() as {game_number?:string;scheduled_at?:string;opponent?:string;city?:string;pavilion?:string;home_away?:string;power_score?:number|string|null;opponent_score?:number|string|null;status?:string;notes?:string};
+          if(account.role==="sports_director"){const allowed=await sql.query("SELECT 1 FROM public.competition_games cg JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id WHERE cg.id=$1::uuid AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)",[id,account.staff_id]);if(!allowed.length)return json({error:"Só podes gerir jogos das tuas competições atribuídas."},403);}
           const opponent=String(body.opponent||"").trim(),date=String(body.scheduled_at||"");
           const status=String(body.status||"scheduled"),powerScore=body.power_score===""||body.power_score==null?null:Number(body.power_score),opponentScore=body.opponent_score===""||body.opponent_score==null?null:Number(body.opponent_score);
           if(!opponent||!date||!Number.isFinite(Date.parse(date))||!["home","away"].includes(String(body.home_away))||!["scheduled","played","postponed","cancelled"].includes(status))return json({error:"Confirma a data/hora, adversário, cidade, casa/fora e estado."},400);
