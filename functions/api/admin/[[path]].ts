@@ -204,11 +204,45 @@ export const onRequest = async ({request,env}:Context) => {
   }
   if (resource==="finance") {
     try {
+      if(parts[3]==="deliveries"){
+        if(!["admin","director_general","sports_director","treasurer"].includes(String(account.role)))return json({error:"Não tens permissões para consultar entregas de dinheiro."},403);
+        if(request.method==="GET"){
+          if(account.role==="sports_director"&&!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
+          const deliveries=await sql.query("SELECT cd.id,cd.amount,cd.status,cd.notes,cd.rejection_reason,cd.created_at,cd.processed_at,cd.director_staff_id,cd.created_by_user_id,cd.processed_by_user_id,d.first_name||' '||d.last_name AS director_name,creator.name AS created_by_name,creator.email AS created_by_email,processor.name AS processed_by_name,processor.email AS processed_by_email FROM public.cash_deliveries cd JOIN public.staff d ON d.id=cd.director_staff_id LEFT JOIN neon_auth.\"user\" creator ON creator.id=cd.created_by_user_id LEFT JOIN neon_auth.\"user\" processor ON processor.id=cd.processed_by_user_id WHERE ($1<>'sports_director' OR cd.director_staff_id=$2::uuid) ORDER BY CASE WHEN cd.status='pending' THEN 0 ELSE 1 END,cd.created_at DESC",[String(account.role),account.staff_id||null]);
+          return json({deliveries});
+        }
+        if(request.method==="POST"){
+          const body=await request.json() as {action?:string;amount?:number;notes?:string;delivery_id?:string;rejection_reason?:string};
+          if(body.action==="create"){
+            if(account.role!=="sports_director"||!account.staff_id)return json({error:"Apenas o Diretor Desportivo pode registar uma entrega da sua caixa."},403);
+            const amount=Number(body.amount);
+            if(!Number.isFinite(amount)||amount<=0)return json({error:"Indica um valor positivo para entregar."},400);
+            const created=await sql.query("WITH locked AS (SELECT id FROM public.staff WHERE id=$1::uuid AND status='active' AND role_title='Diretor Desportivo' FOR UPDATE), balance AS (SELECT COALESCE((SELECT SUM(amount) FROM public.payments WHERE recorded_by_staff_id=$1::uuid AND method='cash'),0)-COALESCE((SELECT SUM(amount) FROM public.cash_deliveries WHERE director_staff_id=$1::uuid AND status IN ('pending','confirmed')),0) AS available), inserted AS (INSERT INTO public.cash_deliveries(director_staff_id,amount,status,notes,created_by_user_id) SELECT $1::uuid,$2,'pending',NULLIF($3,''),$4::uuid FROM locked,balance WHERE $2<=balance.available RETURNING *) SELECT inserted.*,balance.available FROM inserted CROSS JOIN balance",[account.staff_id,amount,String(body.notes||"").trim(),userId]);
+            if(!created.length){
+              const current=await sql.query("SELECT COALESCE((SELECT SUM(amount) FROM public.payments WHERE recorded_by_staff_id=$1::uuid AND method='cash'),0)-COALESCE((SELECT SUM(amount) FROM public.cash_deliveries WHERE director_staff_id=$1::uuid AND status IN ('pending','confirmed')),0) AS available",[account.staff_id]);
+              return json({error:"O valor indicado excede o saldo disponível em caixa ("+Number(current[0]?.available||0).toFixed(2)+" €)."},409);
+            }
+            return json({delivery:created[0]},201);
+          }
+          if(body.action==="confirm"||body.action==="reject"){
+            if(!["treasurer","admin"].includes(String(account.role)))return json({error:"Apenas a Tesouraria pode confirmar ou rejeitar uma entrega."},403);
+            if(!body.delivery_id)return json({error:"Indica a entrega a processar."},400);
+            if(body.action==="reject"&&!String(body.rejection_reason||"").trim())return json({error:"Indica o motivo da rejeição."},400);
+            const updated=body.action==="confirm"
+              ? await sql.query("UPDATE public.cash_deliveries SET status='confirmed',confirmed_by_user_id=$2::uuid,confirmed_at=now(),processed_by_user_id=$2::uuid,processed_at=now(),updated_at=now() WHERE id=$1::uuid AND status='pending' RETURNING id,amount,status,processed_at",[body.delivery_id,userId])
+              : await sql.query("UPDATE public.cash_deliveries SET status='rejected',rejection_reason=$2,processed_by_user_id=$3::uuid,processed_at=now(),updated_at=now() WHERE id=$1::uuid AND status='pending' RETURNING id,amount,status,rejection_reason,processed_at",[body.delivery_id,String(body.rejection_reason).trim(),userId]);
+            if(!updated.length)return json({error:"Esta entrega já foi processada ou não existe."},409);
+            return json({delivery:updated[0]});
+          }
+          return json({error:"Ação de entrega desconhecida."},400);
+        }
+        return json({error:"Método não permitido."},405);
+      }
       if(parts[3]==="cash-flow" && request.method==="GET"){
         if(account.role==="treasurer")return json({error:"O perfil de Tesoureiro não tem acesso à Gestão de Caixa."},403);
         if(account.role==="sports_director"&&!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
         const cashRows=await sql.query(`SELECT p.id,p.paid_at,p.amount,p.reference,p.notes,p.recorded_by_staff_id,COALESCE(d.first_name||' '||d.last_name,'Sem diretor associado') AS director_name,a.full_name AS athlete_name,COALESCE(string_agg(DISTINCT s.name||' · '||g.name,', '),'—') AS season_age_group FROM public.payments p JOIN public.athletes a ON a.id=p.athlete_id LEFT JOIN public.staff d ON d.id=p.recorded_by_staff_id LEFT JOIN public.payment_allocations pa ON pa.payment_id=p.id LEFT JOIN public.financial_charges fc ON fc.id=pa.charge_id LEFT JOIN public.athlete_registrations r ON r.id=fc.registration_id LEFT JOIN public.seasons s ON s.id=r.season_id LEFT JOIN public.age_groups g ON g.id=r.age_group_id WHERE p.method='cash' AND ($1<>'sports_director' OR (p.recorded_by_staff_id=$2::uuid AND EXISTS (SELECT 1 FROM public.payment_allocations spa JOIN public.financial_charges sfc ON sfc.id=spa.charge_id JOIN public.athlete_registrations sr ON sr.id=sfc.registration_id JOIN public.season_age_groups ssag ON ssag.season_id=sr.season_id AND ssag.age_group_id=sr.age_group_id WHERE spa.payment_id=p.id AND (ssag.sports_director_id=$2::uuid OR ssag.deputy_sports_director_id=$2::uuid)))) GROUP BY p.id,a.id,d.id ORDER BY p.paid_at DESC,p.created_at DESC`,[String(account.role),account.staff_id||null]);
-        const directors=await sql.query(`SELECT d.id AS staff_id,d.first_name||' '||d.last_name AS director_name,COALESCE(SUM(p.amount),0)::numeric AS cash_balance,COUNT(p.id)::int AS payment_count FROM public.staff d LEFT JOIN public.payments p ON p.recorded_by_staff_id=d.id AND p.method='cash' AND ($1<>'sports_director' OR EXISTS (SELECT 1 FROM public.payment_allocations spa JOIN public.financial_charges sfc ON sfc.id=spa.charge_id JOIN public.athlete_registrations sr ON sr.id=sfc.registration_id JOIN public.season_age_groups ssag ON ssag.season_id=sr.season_id AND ssag.age_group_id=sr.age_group_id WHERE spa.payment_id=p.id AND (ssag.sports_director_id=$2::uuid OR ssag.deputy_sports_director_id=$2::uuid))) WHERE d.role_title='Diretor Desportivo' AND d.status='active' AND ($1<>'sports_director' OR (d.id=$2::uuid AND EXISTS (SELECT 1 FROM public.season_age_groups ssag WHERE ssag.sports_director_id=$2::uuid OR ssag.deputy_sports_director_id=$2::uuid))) GROUP BY d.id ORDER BY d.first_name,d.last_name`,[String(account.role),account.staff_id||null]);
+        const directors=await sql.query(`SELECT d.id AS staff_id,d.first_name||' '||d.last_name AS director_name,GREATEST(COALESCE(SUM(p.amount),0)-COALESCE(MAX(deliveries.total),0),0)::numeric AS cash_balance,COALESCE(SUM(p.amount),0)::numeric AS gross_received,COALESCE(MAX(deliveries.pending),0)::numeric AS pending_delivery,COUNT(p.id)::int AS payment_count FROM public.staff d LEFT JOIN public.payments p ON p.recorded_by_staff_id=d.id AND p.method='cash' AND ($1<>'sports_director' OR EXISTS (SELECT 1 FROM public.payment_allocations spa JOIN public.financial_charges sfc ON sfc.id=spa.charge_id JOIN public.athlete_registrations sr ON sr.id=sfc.registration_id JOIN public.season_age_groups ssag ON ssag.season_id=sr.season_id AND ssag.age_group_id=sr.age_group_id WHERE spa.payment_id=p.id AND (ssag.sports_director_id=$2::uuid OR ssag.deputy_sports_director_id=$2::uuid))) LEFT JOIN LATERAL(SELECT COALESCE(SUM(amount) FILTER(WHERE status IN ('pending','confirmed')),0) AS total,COALESCE(SUM(amount) FILTER(WHERE status='pending'),0) AS pending FROM public.cash_deliveries WHERE director_staff_id=d.id) deliveries ON true WHERE d.role_title='Diretor Desportivo' AND d.status='active' AND ($1<>'sports_director' OR (d.id=$2::uuid AND EXISTS (SELECT 1 FROM public.season_age_groups ssag WHERE ssag.sports_director_id=$2::uuid OR ssag.deputy_sports_director_id=$2::uuid))) GROUP BY d.id ORDER BY d.first_name,d.last_name`,[String(account.role),account.staff_id||null]);
         const unassigned=account.role==="admin"||account.role==="director_general"?await sql.query("SELECT COALESCE(SUM(amount),0)::numeric AS amount,COUNT(*)::int AS payment_count FROM public.payments WHERE method='cash' AND recorded_by_staff_id IS NULL"):[{amount:0,payment_count:0}];
         return json({payments:cashRows,directors,unassigned:unassigned[0]||{amount:0,payment_count:0},can_view_all:account.role!=="sports_director"});
       }
@@ -234,6 +268,12 @@ export const onRequest = async ({request,env}:Context) => {
         if(!allocationRows.some((x:any)=>String(x.charge_id)===chargeId))return json({error:"O pagamento não está associado a esta cobrança."},404);
         if(Number(totalRows[0]?.total||0)!==allocationRows.length)return json({error:"Este pagamento também está associado a cobranças fora do âmbito selecionado. Não pode ser eliminado a partir daqui."},409);
         const affectedIds=allocationRows.map((x:any)=>String(x.charge_id));
+        const cashPayment=await sql.query("SELECT amount,method,recorded_by_staff_id FROM public.payments WHERE id=$1::uuid",[paymentId]);
+        if(cashPayment[0]?.method==="cash"&&cashPayment[0]?.recorded_by_staff_id){
+          const reserved=await sql.query("SELECT COALESCE(SUM(amount),0)::numeric AS total FROM public.cash_deliveries WHERE director_staff_id=$1::uuid AND status IN ('pending','confirmed')",[cashPayment[0].recorded_by_staff_id]);
+          const remaining=await sql.query("SELECT COALESCE(SUM(amount),0)::numeric AS total FROM public.payments WHERE recorded_by_staff_id=$1::uuid AND method='cash' AND id<>$2::uuid",[cashPayment[0].recorded_by_staff_id,paymentId]);
+          if(Number(remaining[0]?.total||0)+0.001<Number(reserved[0]?.total||0))return json({error:"Não é possível eliminar este pagamento porque o valor já está reservado ou entregue à Tesouraria."},409);
+        }
         const deleted=await sql.query("DELETE FROM public.payments WHERE id=$1::uuid RETURNING id",[paymentId]);
         if(!deleted.length)return json({error:"O pagamento já não existe."},404);
         await sql.query(`UPDATE public.financial_charges fc SET status=CASE WHEN COALESCE((SELECT SUM(pa.amount) FROM public.payment_allocations pa WHERE pa.charge_id=fc.id),0)>=fc.amount THEN 'paid' WHEN COALESCE((SELECT SUM(pa.amount) FROM public.payment_allocations pa WHERE pa.charge_id=fc.id),0)>0 THEN 'partial' ELSE 'open' END,updated_at=now() WHERE fc.id=ANY($1::uuid[])`,[affectedIds]);
