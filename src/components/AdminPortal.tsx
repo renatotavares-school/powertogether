@@ -106,7 +106,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       return statusMatches&&searchMatches;
     });
   },[userRows,userSearch,userStatusFilter]);
-  const headers=useMemo(()=>{const hidden=["notes","guardian_email","guardian_phone","min_birth_year","max_birth_year"];const visible=fields.filter(f=>!hidden.includes(f.key));if(active==="registrations"){const registrationVisible=visible.filter(f=>!["registration_exempt","monthly_exempt","exemption_reason","availability_reason"].includes(f.key));return registrationVisible.slice(0,6);}return visible.slice(0,6);},[fields,active]);
+  const headers=useMemo(()=>{const hidden=["notes","guardian_email","guardian_phone","min_birth_year","max_birth_year"];const visible=fields.filter(f=>!hidden.includes(f.key));if(active==="registrations"){const registrationVisible=visible.filter(f=>!["registration_exempt","monthly_exempt","exemption_reason","availability_reason","team_role","jersey_number"].includes(f.key));const availability=visible.find(f=>f.key==="availability");return [...registrationVisible.slice(0,5),...(availability?[availability]:[])];}return visible.slice(0,6);},[fields,active]);
   async function request(resource:string,method="GET",body?:unknown,id?:string) {
     const response=await fetch(`/api/admin/${resource}${id?`/${id}`:""}`,{method,headers:{"Authorization":`Bearer ${token}`,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
     const data=await response.json().catch(()=>({}));
