@@ -400,7 +400,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   }
   return <main className="admin-shell">
     <header className="portal-header admin-header"><div className="portal-brand"><img className="portal-logo" src="/powertogether-logo.webp" alt="Powertogether"/><div><strong>POWERTOGETHER</strong><small>ADMINISTRAÇÃO DESPORTIVA</small></div></div>
-      <div className="portal-user"><span className="avatar">{userName.slice(0,1).toUpperCase()}</span><div><strong>{userName}</strong><small>{userEmail}</small></div><button className="icon-action" onClick={onSignOut} title="Terminar sessão"><LogOut size={18}/></button></div></header>
+      <div className="portal-user"><span className="avatar">{userName.slice(0,1).toUpperCase()}</span><div><strong>{userName}</strong><small>{userEmail}</small><small>{coach?"Treinador":treasurer?"Tesoureiro":sportsDirector?"Diretor Desportivo":financeOnly?"Diretor Geral":"Administrador"}</small></div><button className="icon-action" onClick={onSignOut} title="Terminar sessão"><LogOut size={18}/></button></div></header>
     <div className="admin-layout"><aside className="admin-sidebar">{(!financeOnly||sportsDirector||treasurer||coach)&&<><p className="admin-nav-caption">INÍCIO</p>
       <button className={active==="dashboard"?"admin-nav-item active":"admin-nav-item"} onClick={()=>{setActive("dashboard");setError("");setForm({});setEditing(null);}}><LayoutDashboard size={18}/><span>Dashboard</span></button></>}
       {!financeOnly&&!sportsDirector&&!coach&&<><p className="admin-nav-caption">ACESSOS</p>
