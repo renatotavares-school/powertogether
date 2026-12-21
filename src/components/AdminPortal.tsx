@@ -395,7 +395,9 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     }
     if(field.key==="athlete_id"){
       const enrolled=new Set(registrationsForOptions.filter(r=>String(r.season_id)===form.season_id&&String(r.age_group_id)===form.age_group_id&&r.status==="active").map(r=>String(r.athlete_id)));
-      const eligible=form.season_id&&form.age_group_id?athletes.filter(x=>x.status==="active"&&!enrolled.has(String(x.id))):[];
+      const selectedAthleteId=String(form.athlete_id||"");
+      // Keep the athlete already linked to this registration selectable while editing.
+      const eligible=form.season_id&&form.age_group_id?athletes.filter(x=>String(x.id)===selectedAthleteId||(x.status==="active"&&!enrolled.has(String(x.id)))):[];
       return [{value:"",label:!form.season_id?"Seleciona primeiro a época...":!form.age_group_id?"Seleciona primeiro o escalão...":eligible.length?"Selecionar atleta...":"Não existem atletas disponíveis"},...eligible.map(x=>({value:String(x.id),label:String(x.full_name)}))];
     }
     if(field.key==="registration_id")return [{value:"",label:"Selecionar inscrição..."},...registrationsForOptions.map(x=>({value:x.id,label:`${x.athlete_name} · ${x.season_name} · ${x.age_group_name}`}))];
