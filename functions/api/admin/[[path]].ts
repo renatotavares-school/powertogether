@@ -244,7 +244,7 @@ export const onRequest = async ({request,env}:Context) => {
             const subject="Powertogether - Acesso ao portal";
             const body="Olá "+name+",\n\nFoi criada uma conta de acesso ao portal Powertogether com este endereço de email.\n\nPara definires a tua password, abre https://powertogether.pages.dev/ e seleciona «Esqueci-me da password» no ecrã de início de sessão. Será enviado um email seguro com a ligação para criares a tua password.\n\nSe não estavas à espera desta comunicação, podes ignorá-la.\n\nCom os melhores cumprimentos,\nPowertogether";
             const encodedSubject="=?UTF-8?B?"+btoa(unescape(encodeURIComponent(subject)))+"?=";
-            const encodedBody=btoa(unescape(encodeURIComponent(body)).replace(/%([0-9A-F]{2})/g,(_,p)=>String.fromCharCode(parseInt(p,16)))).match(/.{1,76}/g)?.join("\r\n")||"";
+            const encodedBody=btoa(unescape(encodeURIComponent(body))).match(/.{1,76}/g)?.join("\r\n")||"";
             const fromName="=?UTF-8?B?"+btoa(unescape(encodeURIComponent(String(cfg.sender_name))))+"?=";
             const mail=["From: "+fromName+" <"+String(cfg.sender_email)+">","To: <"+email+">","Subject: "+encodedSubject,"MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","","",encodedBody].join("\r\n");
             stage="envio do email";expect(await send(mail+"\r\n."),[250]);stage="encerramento";try{await send("QUIT");}catch{}await reader.cancel().catch(()=>{});await writer.close().catch(()=>{});await mailSocket.close();
