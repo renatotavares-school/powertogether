@@ -536,7 +536,8 @@ export const onRequest = async ({request,env}:Context) => {
       if(!scopedId){
         const authorizedAssociationIds=allAssociations.map((x:any)=>String(x.season_age_group_id));
         const overviewRows=authorizedAssociationIds.length?await sql.query(`WITH due_totals AS (SELECT COALESCE(SUM(fc.amount) FILTER(WHERE fc.due_date<=CURRENT_DATE),0)::numeric AS due,COALESCE(SUM(COALESCE(paid.total_paid,0)),0)::numeric AS received FROM public.financial_charges fc JOIN public.athlete_registrations r ON r.id=fc.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id LEFT JOIN (SELECT charge_id,SUM(amount) AS total_paid FROM public.payment_allocations GROUP BY charge_id) paid ON paid.charge_id=fc.id WHERE sag.id=ANY($1::uuid[]) AND fc.status NOT IN ('cancelled','waived')) SELECT GREATEST(due-received,0)::numeric AS overdue_outstanding FROM due_totals`,[authorizedAssociationIds]):[{overdue_outstanding:0}];
-        return json({associations:allAssociations,charges:[],totals:{charged:0,received:0,outstanding:0},payments:[],notifications:[],overview:{overdue_outstanding:Number(overviewRows[0]?.overdue_outstanding||0),association_count:authorizedAssociationIds.length}});
+        const equipmentOrderRows=await sql.query("SELECT COUNT(*)::int AS approved_to_order FROM public.equipment_orders WHERE status='approved' AND purchase_order_id IS NULL");
+        return json({associations:allAssociations,charges:[],totals:{charged:0,received:0,outstanding:0},payments:[],notifications:[],overview:{overdue_outstanding:Number(overviewRows[0]?.overdue_outstanding||0),association_count:authorizedAssociationIds.length,approved_equipment_orders:Number(equipmentOrderRows[0]?.approved_to_order||0)}});
       }
       const selected=allAssociations.find((x:any)=>String(x.season_age_group_id)===scopedId);
       if(!selected)return json({error:"Não tens permissões para esta época e escalão."},403);
