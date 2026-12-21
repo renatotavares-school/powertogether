@@ -259,7 +259,7 @@ export const onRequest = async ({request,env}:Context) => {
             stage="autenticação Gmail";expect(await send("AUTH LOGIN"),[334]);expect(await send(btoa(String(cfg.smtp_username))),[334]);expect(await send(btoa(password)),[235]);
             stage="preparação do email";expect(await send("MAIL FROM:<"+String(cfg.sender_email)+">"),[250]);expect(await send("RCPT TO:<"+recipient+">"),[250]);expect(await send("DATA"),[354]);
             const encodedSubject="=?UTF-8?B?"+btoa(unescape(encodeURIComponent(String(notice.subject))))+"?=";
-            const baseMessage=String(notice.message).trim();const disclaimer=String(cfg.payment_disclaimer||"").trim();const finalMessage=disclaimer&&!baseMessage.endsWith(disclaimer)?baseMessage+"\n\n"+disclaimer:baseMessage;
+            const baseMessage=String(notice.message).trim();const disclaimer=String(cfg.payment_disclaimer||"").trim();let finalMessage=baseMessage;if(disclaimer&&!baseMessage.includes(disclaimer)){const signoff="\n\nCom os melhores cumprimentos,";const signoffIndex=baseMessage.lastIndexOf(signoff);finalMessage=signoffIndex>=0?baseMessage.slice(0,signoffIndex)+"\n\n"+disclaimer+baseMessage.slice(signoffIndex):baseMessage+"\n\n"+disclaimer;}
             const encodedBody=btoa(unescape(encodeURIComponent(finalMessage))).match(/.{1,76}/g)?.join("\r\n")||"";
             const fromName="=?UTF-8?B?"+btoa(unescape(encodeURIComponent(String(cfg.sender_name))))+"?=";
             const mail=["From: "+fromName+" <"+String(cfg.sender_email)+">","To: <"+recipient+">","Subject: "+encodedSubject,"MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","","",encodedBody].join("\r\n").replace(/\r?\n\./g,"\r\n..");
