@@ -51,16 +51,12 @@ export default function App() {
         refreshing = false;
       }
     };
-    const interval = window.setInterval(() => { void refreshSession(); }, 10 * 60 * 1000);
-    const onFocus = () => { void refreshSession(); };
-    const onVisibility = () => { if (document.visibilityState === "visible") void refreshSession(); };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
+    const interval = window.setInterval(() => {
+      // Do not refresh while the tab is hidden; returning to it does not
+      // trigger an immediate refresh either.
+      if (document.visibilityState === "visible") void refreshSession();
+    }, 10 * 60 * 1000);
+    return () => window.clearInterval(interval);
   }, [Boolean(session?.user)]);
 
   useEffect(() => {
