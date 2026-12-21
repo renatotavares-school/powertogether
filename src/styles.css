@@ -326,3 +326,13 @@
 .registration-availability-pill.is-unavailable{background:#fee2e2;color:#b91c1c}
 
 .callup-team-role{color:#176bb5;font-weight:800}
+
+
+/* Equipment catalog modal: balanced fields and compact checkbox controls */
+.equipment-catalog-modal .admin-form-grid{align-items:start;gap:16px 20px}
+.equipment-catalog-modal .admin-field>span{line-height:1.35}
+.equipment-catalog-modal .equipment-toggle-field{min-height:54px;display:flex;justify-content:center;gap:0;padding:10px 13px;border:1px solid #e1e8f0;border-radius:7px;background:#fbfcfe}
+.equipment-catalog-modal .equipment-toggle-field>span{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:600;color:#43556d}
+.equipment-catalog-modal .equipment-toggle-field input[type="checkbox"]{appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px;min-height:18px;flex:0 0 18px;margin:0;padding:0;border:0;border-radius:3px;accent-color:#0876df;box-shadow:none;cursor:pointer}
+.equipment-catalog-modal .equipment-toggle-field input[type="checkbox"]:focus{outline:2px solid rgba(8,118,223,.22);outline-offset:2px}
+@media(max-width:600px){.equipment-catalog-modal .equipment-toggle-field{min-height:46px}}
