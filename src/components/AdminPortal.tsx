@@ -102,7 +102,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       return statusMatches&&searchMatches;
     });
   },[userRows,userSearch,userStatusFilter]);
-  const headers=useMemo(()=>fields.filter(f=>!["notes","guardian_email","guardian_phone","min_birth_year","max_birth_year"].includes(f.key)).slice(0,6),[fields]);
+  const headers=useMemo(()=>{const visible=fields.filter(f=>!["notes","guardian_email","guardian_phone","min_birth_year","max_birth_year"].includes(f.key));return active==="registrations"?visible.slice(0,7):visible.slice(0,6);},[fields,active]);
   async function request(resource:string,method="GET",body?:unknown,id?:string) {
     const response=await fetch(`/api/admin/${resource}${id?`/${id}`:""}`,{method,headers:{"Authorization":`Bearer ${token}`,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
     const data=await response.json().catch(()=>({}));
@@ -376,6 +376,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     if(field.key==="registration_id")return displayValue(row.athlete_name?`${row.athlete_name} · ${row.season_name}`:value);
     if(field.key==="document_type_id")return displayValue(row.document_type_name||value);
     if(field.key in special)return displayValue(special[field.key]);
+    if(field.key==="monthly_exempt")return value===true||value==="true"?"Sim":value===false||value==="false"?"Não":displayValue(value);
     if(field.key==="status")return value==="active"?"Ativo":value==="inactive"?"Inativo":value==="planned"?"Planeada":value==="closed"?"Encerrada":value==="cancelled"?"Cancelada":value==="pending"?"Por entregar":value==="submitted"?"Entregue":value==="validated"?"Validado":value==="rejected"?"Rejeitado":displayValue(value);
     return displayValue(value);
   };
