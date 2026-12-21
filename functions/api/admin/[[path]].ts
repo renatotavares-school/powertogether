@@ -47,9 +47,22 @@ export const onRequest = async ({request,env}:Context) => {
   if (!accounts.length || accounts[0].status!=="approved") return json({error:"A conta não tem acesso aprovado."},403);
   const account=accounts[0];
   const isFinanceManager=["admin","director_general","sports_director"].includes(String(account.role));
+  const isSportsDirector=String(account.role)==="sports_director";
+  const directorReadOnlyResources=["director-scope","document-types"];
+  const directorRegistrationResources=["registrations","documents","document-upload-url","document-download"];
   if(resource==="finance"){
     if(!isFinanceManager)return json({error:"Não tens permissões para gerir a área financeira."},403);
-  } else if(account.role!=="admin" && !(resource==="registrations" && request.method==="GET" && ["director_general","sports_director","coach"].includes(String(account.role)))) {
+  } else if(isSportsDirector && resource==="director-scope" && request.method==="GET") {
+    // Metadata required to populate only the season/age-group assignments available to this director.
+  } else if(isSportsDirector && resource==="athletes" && ["GET","POST","PUT"].includes(request.method)) {
+    // Sports directors may create and edit athlete records, but cannot delete them.
+  } else if(isSportsDirector && resource==="athlete-import" && request.method==="POST") {
+    // Bulk create/update follows the same athlete permissions.
+  } else if(isSportsDirector && directorReadOnlyResources.includes(resource) && request.method==="GET") {
+    // Read-only reference data needed by the registrations workflow.
+  } else if(isSportsDirector && directorRegistrationResources.includes(resource) && (request.method==="GET" || (["registrations","documents"].includes(resource) && ["POST","PUT"].includes(request.method)))) {
+    // Registration and document operations are validated against the assigned scope below.
+  } else if(account.role!=="admin" && !(resource==="registrations" && request.method==="GET" && ["director_general","coach"].includes(String(account.role)))) {
     return json({error:"Não tens permissões de administrador."},403);
   }
   if(resource==="email-settings"){
@@ -181,6 +194,11 @@ export const onRequest = async ({request,env}:Context) => {
     } catch(error) {
       return json({error:error instanceof Error?error.message:"Erro ao processar pedidos de acesso."},500);
     }
+  }
+  if(resource==="director-scope" && isSportsDirector && request.method==="GET"){
+    if(!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
+    const assigned=await sql.query(`SELECT DISTINCT sag.id AS season_age_group_id,sag.season_id,sag.age_group_id,s.name AS season_name,s.status AS season_status,g.name AS age_group_name FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id WHERE sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid ORDER BY s.name DESC,g.name`,[account.staff_id]);
+    return json(assigned);
   }
   if (resource==="finance") {
     try {
@@ -328,7 +346,7 @@ export const onRequest = async ({request,env}:Context) => {
       return json({error:"Método não permitido."},405);
     }catch(error){return json({error:error instanceof Error?error.message:"Erro ao processar operação financeira."},400);}
   }
-  if (!config && !["document-upload-url","document-download","athlete-photo-upload-url","athlete-photo-download","athlete-import","access-requests"].includes(resource)) return json({error:"Recurso não encontrado."},404);
+  if (!config && !["document-upload-url","document-download","athlete-photo-upload-url","athlete-photo-download","athlete-import","access-requests","director-scope"].includes(resource)) return json({error:"Recurso não encontrado."},404);
 
   try {
     if(resource==="athlete-import"&&request.method==="POST"){
@@ -396,6 +414,10 @@ export const onRequest = async ({request,env}:Context) => {
     if (resource==="document-upload-url" && request.method==="POST") {
       if (!env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY || !env.AWS_ENDPOINT_URL_S3 || !env.AWS_REGION) return json({error:"O armazenamento de documentos ainda não está configurado no Cloudflare."},503);
       const body=await request.json() as {registration_id?:string;file_name?:string;content_type?:string};
+      if(isSportsDirector){
+        const allowed=body.registration_id?await sql.query("SELECT 1 FROM public.athlete_registrations r JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE r.id=$1::uuid AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)",[body.registration_id,account.staff_id]):[];
+        if(!allowed.length)return json({error:"Só podes carregar documentos de inscrições do teu âmbito."},403);
+      }
       if (!body.registration_id || !body.file_name || !body.content_type) return json({error:"Faltam dados do ficheiro."},400);
       const allowed=["application/pdf","image/jpeg","image/png"];
       if (!allowed.includes(body.content_type)) return json({error:"Formato não permitido. Utiliza PDF, JPG ou PNG."},400);
@@ -409,7 +431,9 @@ export const onRequest = async ({request,env}:Context) => {
     if (resource==="document-download" && request.method==="GET") {
       if (!env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY || !env.AWS_ENDPOINT_URL_S3 || !env.AWS_REGION) return json({error:"O armazenamento de documentos ainda não está configurado no Cloudflare."},503);
       if (!id) return json({error:"Identificador em falta."},400);
-      const docs=await sql.query("SELECT file_key FROM public.athlete_documents WHERE id=$1::uuid",[id]);
+      const docs=isSportsDirector
+        ? await sql.query("SELECT d.file_key FROM public.athlete_documents d JOIN public.athlete_registrations r ON r.id=d.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE d.id=$1::uuid AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)",[id,account.staff_id])
+        : await sql.query("SELECT file_key FROM public.athlete_documents WHERE id=$1::uuid",[id]);
       if (!docs.length || !docs[0].file_key) return json({error:"Ficheiro não encontrado."},404);
       const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
       const download_url=await getSignedUrl(s3,new GetObjectCommand({Bucket:"powertogether-documents",Key:String(docs[0].file_key)}),{expiresIn:300});
@@ -424,7 +448,9 @@ export const onRequest = async ({request,env}:Context) => {
       } else if (resource==="season-age-groups") {
         result=await sql.query("SELECT sag.id, sag.season_id, sag.age_group_id, sag.head_coach_id, sag.assistant_coach_id, sag.sports_director_id, sag.deputy_sports_director_id, sag.registration_fee, sag.monthly_fee, sag.monthly_enabled, sag.billing_start_month, sag.billing_end_month, s.name AS season_name, g.name AS age_group_name, hc.first_name || ' ' || hc.last_name AS head_coach_name, ac.first_name || ' ' || ac.last_name AS assistant_coach_name, sd.first_name || ' ' || sd.last_name AS sports_director_name, dsd.first_name || ' ' || dsd.last_name AS deputy_sports_director_name FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id LEFT JOIN public.staff hc ON hc.id=sag.head_coach_id LEFT JOIN public.staff ac ON ac.id=sag.assistant_coach_id LEFT JOIN public.staff sd ON sd.id=sag.sports_director_id LEFT JOIN public.staff dsd ON dsd.id=sag.deputy_sports_director_id ORDER BY s.name, g.name");
       } else if (resource==="documents") {
-        result=await sql.query("SELECT d.*, dt.name AS document_type_name, a.full_name AS athlete_name, s.name AS season_name, g.name AS age_group_name FROM public.athlete_documents d JOIN public.required_documents dt ON dt.id=d.document_type_id JOIN public.athlete_registrations r ON r.id=d.registration_id JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id ORDER BY a.full_name, dt.name");
+        result=isSportsDirector
+          ? await sql.query("SELECT d.*, dt.name AS document_type_name, a.full_name AS athlete_name, s.name AS season_name, g.name AS age_group_name FROM public.athlete_documents d JOIN public.required_documents dt ON dt.id=d.document_type_id JOIN public.athlete_registrations r ON r.id=d.registration_id JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id WHERE EXISTS (SELECT 1 FROM public.season_age_groups sag WHERE sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id AND (sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid)) ORDER BY a.full_name, dt.name",[account.staff_id])
+          : await sql.query("SELECT d.*, dt.name AS document_type_name, a.full_name AS athlete_name, s.name AS season_name, g.name AS age_group_name FROM public.athlete_documents d JOIN public.required_documents dt ON dt.id=d.document_type_id JOIN public.athlete_registrations r ON r.id=d.registration_id JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id ORDER BY a.full_name, dt.name");
       } else if (resource==="registrations") {
         const scope=String(account.role)==="sports_director"?" AND EXISTS (SELECT 1 FROM public.season_age_groups sag WHERE sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id AND (sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid))":String(account.role)==="coach"?" AND EXISTS (SELECT 1 FROM public.season_age_groups sag WHERE sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id AND (sag.head_coach_id=$1::uuid OR sag.assistant_coach_id=$1::uuid))":""; const query="SELECT r.*, a.full_name AS athlete_name, s.name AS season_name, g.name AS age_group_name, CASE WHEN EXISTS (SELECT 1 FROM public.required_documents dt LEFT JOIN public.athlete_documents d ON d.document_type_id=dt.id AND d.registration_id=r.id WHERE dt.name='Exame médico-desportivo' AND dt.active=true AND (d.id IS NULL OR (d.ignored=false AND d.status NOT IN ('submitted','validated')))) THEN 'red' WHEN EXISTS (SELECT 1 FROM public.required_documents dt LEFT JOIN public.athlete_documents d ON d.document_type_id=dt.id AND d.registration_id=r.id WHERE dt.active=true AND d.ignored=false AND (d.id IS NULL OR d.status NOT IN ('submitted','validated'))) THEN 'yellow' ELSE 'green' END AS document_status FROM public.athlete_registrations r JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id WHERE true"+scope+" ORDER BY s.name DESC, a.full_name"; result=await sql.query(query,["sports_director","coach"].includes(String(account.role))?[account.staff_id]:[]);
       } else {
@@ -434,6 +460,24 @@ export const onRequest = async ({request,env}:Context) => {
     }
     if (request.method==="POST" || request.method==="PUT") {
       const body=await request.json() as Record<string,unknown>;
+      if(isSportsDirector && resource==="registrations"){
+        if(request.method==="POST"){
+          const allowed=await sql.query("SELECT 1 FROM public.season_age_groups sag WHERE sag.season_id=$1::uuid AND sag.age_group_id=$2::uuid AND (sag.sports_director_id=$3::uuid OR sag.deputy_sports_director_id=$3::uuid)",[body.season_id,body.age_group_id,account.staff_id]);
+          if(!allowed.length)return json({error:"Só podes criar inscrições nos escalões e épocas que te foram atribuídos."},403);
+        }else if(request.method==="PUT"){
+          const allowed=await sql.query("SELECT 1 FROM public.athlete_registrations r JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE r.id=$1::uuid AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)",[id,account.staff_id]);
+          if(!allowed.length)return json({error:"Só podes editar inscrições dos escalões e épocas que te foram atribuídos."},403);
+        }
+      }
+      if(isSportsDirector && resource==="documents"){
+        const registrationId=String(body.registration_id||"");
+        const allowed=registrationId?await sql.query("SELECT 1 FROM public.athlete_registrations r JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE r.id=$1::uuid AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)",[registrationId,account.staff_id]):[];
+        if(request.method==="POST"&&!allowed.length)return json({error:"O documento não pertence a uma inscrição do teu âmbito."},403);
+        if(request.method==="PUT"){
+          const existing=await sql.query("SELECT r.id FROM public.athlete_documents d JOIN public.athlete_registrations r ON r.id=d.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE d.id=$1::uuid AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)",[id,account.staff_id]);
+          if(!existing.length)return json({error:"Não tens permissões para atualizar este documento."},403);
+        }
+      }
       if (request.method==="POST") for (const key of config.required) if (body[key]===undefined || body[key]===null || body[key]==="") return json({error:`O campo ${key} é obrigatório.`},400);
       if(resource==="registrations" && body.status==="cancelled") {
         if(!id)return json({error:"Identificador da inscrição em falta."},400);
