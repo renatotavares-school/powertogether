@@ -388,23 +388,23 @@ export const onRequest = async ({request,env}:Context) => {
           return json(rows);
         }
         if(request.method==="POST"){
-          const body=await request.json() as {competition_id?:string;scheduled_at?:string;opponent?:string;venue?:string;home_away?:string;home_score?:number|string|null;away_score?:number|string|null;status?:string;notes?:string};
+          const body=await request.json() as {competition_id?:string;scheduled_at?:string;opponent?:string;city?:string;pavilion?:string;home_away?:string;power_score?:number|string|null;opponent_score?:number|string|null;status?:string;notes?:string};
           const opponent=String(body.opponent||"").trim(),date=String(body.scheduled_at||"");
           if(!body.competition_id||!opponent||!date||!Number.isFinite(Date.parse(date))||!["home","away"].includes(String(body.home_away)))return json({error:"Preenche a data/hora, adversário e se o jogo é em casa ou fora."},400);
-          const status=String(body.status||"scheduled"),homeScore=body.home_score===""||body.home_score==null?null:Number(body.home_score),awayScore=body.away_score===""||body.away_score==null?null:Number(body.away_score);
+          const status=String(body.status||"scheduled"),powerScore=body.power_score===""||body.power_score==null?null:Number(body.power_score),opponentScore=body.opponent_score===""||body.opponent_score==null?null:Number(body.opponent_score);
           if(!["scheduled","played","postponed","cancelled"].includes(status))return json({error:"Estado do jogo inválido."},400);
-          if(status==="played"&&(!Number.isInteger(homeScore)||!Number.isInteger(awayScore)||homeScore!<0||awayScore!<0))return json({error:"Para marcar o jogo como realizado, indica os dois resultados."},400);
-          const created=await sql.query("INSERT INTO public.competition_games(competition_id,scheduled_at,opponent,venue,home_away,home_score,away_score,status,notes) VALUES($1::uuid,$2::timestamptz,$3,$4,$5,$6,$7,$8,$9) RETURNING *",[body.competition_id,date,opponent,String(body.venue||"").trim()||null,body.home_away,homeScore,awayScore,status,String(body.notes||"").trim()||null]);
+          if(status==="played"&&(!Number.isInteger(powerScore)||!Number.isInteger(opponentScore)||powerScore!<0||opponentScore!<0))return json({error:"Para marcar o jogo como realizado, indica os dois resultados."},400);
+          const created=await sql.query("INSERT INTO public.competition_games(competition_id,scheduled_at,opponent,city,pavilion,home_away,power_score,opponent_score,status,notes) VALUES($1::uuid,$2::timestamptz,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *",[body.competition_id,date,opponent,String(body.city||"").trim()||null,String(body.pavilion||"").trim()||null,body.home_away,powerScore,opponentScore,status,String(body.notes||"").trim()||null]);
           return json(created[0],201);
         }
         if(request.method==="PUT"){
           if(!id)return json({error:"Identificador do jogo em falta."},400);
-          const body=await request.json() as {scheduled_at?:string;opponent?:string;venue?:string;home_away?:string;home_score?:number|string|null;away_score?:number|string|null;status?:string;notes?:string};
+          const body=await request.json() as {scheduled_at?:string;opponent?:string;city?:string;pavilion?:string;home_away?:string;power_score?:number|string|null;opponent_score?:number|string|null;status?:string;notes?:string};
           const opponent=String(body.opponent||"").trim(),date=String(body.scheduled_at||"");
-          const status=String(body.status||"scheduled"),homeScore=body.home_score===""||body.home_score==null?null:Number(body.home_score),awayScore=body.away_score===""||body.away_score==null?null:Number(body.away_score);
-          if(!opponent||!date||!Number.isFinite(Date.parse(date))||!["home","away"].includes(String(body.home_away))||!["scheduled","played","postponed","cancelled"].includes(status))return json({error:"Confirma a data/hora, adversário, local do jogo e estado."},400);
-          if(status==="played"&&(!Number.isInteger(homeScore)||!Number.isInteger(awayScore)||homeScore!<0||awayScore!<0))return json({error:"Para marcar o jogo como realizado, indica os dois resultados."},400);
-          const updated=await sql.query("UPDATE public.competition_games SET scheduled_at=$1::timestamptz,opponent=$2,venue=$3,home_away=$4,home_score=$5,away_score=$6,status=$7,notes=$8,updated_at=now() WHERE id=$9::uuid RETURNING *",[date,opponent,String(body.venue||"").trim()||null,body.home_away,homeScore,awayScore,status,String(body.notes||"").trim()||null,id]);
+          const status=String(body.status||"scheduled"),powerScore=body.power_score===""||body.power_score==null?null:Number(body.power_score),opponentScore=body.opponent_score===""||body.opponent_score==null?null:Number(body.opponent_score);
+          if(!opponent||!date||!Number.isFinite(Date.parse(date))||!["home","away"].includes(String(body.home_away))||!["scheduled","played","postponed","cancelled"].includes(status))return json({error:"Confirma a data/hora, adversário, cidade, casa/fora e estado."},400);
+          if(status==="played"&&(!Number.isInteger(powerScore)||!Number.isInteger(opponentScore)||powerScore!<0||opponentScore!<0))return json({error:"Para marcar o jogo como realizado, indica os dois resultados."},400);
+          const updated=await sql.query("UPDATE public.competition_games SET scheduled_at=$1::timestamptz,opponent=$2,city=$3,pavilion=$4,home_away=$5,power_score=$6,opponent_score=$7,status=$8,notes=$9,updated_at=now() WHERE id=$10::uuid RETURNING *",[date,opponent,String(body.city||"").trim()||null,String(body.pavilion||"").trim()||null,body.home_away,powerScore,opponentScore,status,String(body.notes||"").trim()||null,id]);
           return updated.length?json(updated[0]):json({error:"Jogo não encontrado."},404);
         }
         if(request.method==="DELETE"){
