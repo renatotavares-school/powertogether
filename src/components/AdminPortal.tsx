@@ -178,7 +178,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     setDebtNoticeRecipient(recipient);
     setDebtNoticeSubject("Powertogether - Valores em dívida época "+String(row.season_name||""));
     const disclaimer=String(finance.payment_disclaimer||"").trim();
-    setDebtNoticeMessage(greeting+"\n\nVerificámos que existem valores vencidos por regularizar relativos à participação de "+String(row.athlete_name||"")+" no Powertogether, na época "+String(row.season_name||"")+".\n\nDetalhe dos valores em dívida:\n"+lines+"\n\nTotal de valores em dívida: "+money(total)+"\n\nSolicitamos que proceda à regularização dos valores indicados. Caso já tenha efetuado o pagamento, agradecemos que desconsidere esta notificação e que nos envie o respetivo comprovativo."+(disclaimer?"\n\n"+disclaimer:"")+"\n\nCom os melhores cumprimentos,\nPowertogether");
+    setDebtNoticeMessage(greeting+"\n\nVerificámos que existem valores vencidos por regularizar relativos à inscrição na época "+String(row.season_name||"")+".\n\nDetalhe dos valores em dívida:\n"+lines+"\n\nTotal de valores em dívida: "+money(total)+"\n\nSolicitamos que proceda à regularização dos valores indicados. Caso já tenha efetuado o pagamento, agradecemos que desconsidere esta notificação e que nos envie o respetivo comprovativo."+(disclaimer?"\n\n"+disclaimer:"")+"\n\nCom os melhores cumprimentos,\nPowertogether");
     setDebtNoticeOpen(true);
   }
   async function sendDebtNotice(){
