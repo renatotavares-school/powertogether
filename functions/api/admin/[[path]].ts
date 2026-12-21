@@ -826,7 +826,9 @@ export const onRequest = async ({request,env}:Context) => {
       }
       if(resource==="season-age-groups"){const roleByField:Record<string,string>={head_coach_id:"Treinador",assistant_coach_id:"Treinador",sports_director_id:"Diretor Desportivo",deputy_sports_director_id:"Diretor Desportivo"};for(const [field,expectedRole] of Object.entries(roleByField)){if(Object.prototype.hasOwnProperty.call(body,field)&&body[field]){const assigned=await sql.query("SELECT role_title,status FROM public.staff WHERE id=$1::uuid",[body[field]]);if(!assigned.length||assigned[0].status!=="active"||assigned[0].role_title!==expectedRole)return json({error:`O campo ${field==="head_coach_id"?"Treinador principal":field==="assistant_coach_id"?"Treinador adjunto":field==="sports_director_id"?"Diretor desportivo":"Sub-diretor desportivo"} só pode receber um elemento ativo com a função ${expectedRole}.`},400);}}}
       if(resource==="athletes"){
-        if(isSportsDirector){
+        // Validate age-group scope only when creating an athlete or changing birth_date.
+        // Partial updates (e.g. photo_key upload) must not require the birth date again.
+        if(isSportsDirector&&(request.method==="POST"||Object.prototype.hasOwnProperty.call(body,"birth_date"))){
           const birthDate=String(body.birth_date||"").slice(0,10);
           if(!/^\d{4}-\d{2}-\d{2}$/.test(birthDate))return json({error:"A data de nascimento é obrigatória para validar o escalão."},400);
           const allowed=await sql.query("SELECT 1 FROM public.season_age_groups sag JOIN public.age_groups g ON g.id=sag.age_group_id WHERE (sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid) AND EXTRACT(YEAR FROM $2::date) BETWEEN LEAST(g.min_birth_year,g.max_birth_year) AND GREATEST(g.min_birth_year,g.max_birth_year) LIMIT 1",[account.staff_id,birthDate]);
