@@ -353,9 +353,37 @@ export const onRequest = async ({request,env}:Context) => {
     }
   }
 
-  if(resource==="competitions" || resource==="competition-games"){
-    if(account.role!=="admin"&&!(isCoach&&request.method==="GET"))return json({error:"Não tens permissões para consultar competições e jogos."},403);
+  if(resource==="competitions" || resource==="competition-games" || resource==="competition-game-callup"){
+    const canManageGames=["admin","sports_director","coach"].includes(String(account.role));
+    if(resource==="competitions" && request.method!=="GET" && account.role!=="admin")return json({error:"Não tens permissões para gerir competições."},403);
+    if(resource==="competitions" && request.method==="GET" && !["admin","sports_director","coach"].includes(String(account.role)))return json({error:"Não tens permissões para consultar competições."},403);
+    if(resource==="competition-games" && request.method==="GET" && !canManageGames)return json({error:"Não tens permissões para consultar jogos."},403);
+    if(resource==="competition-games" && ["PUT"].includes(request.method) && !canManageGames)return json({error:"Não tens permissões para editar jogos."},403);
+    if(resource==="competition-games" && ["POST","DELETE"].includes(request.method) && account.role!=="admin")return json({error:"Apenas o administrador pode criar ou eliminar jogos."},403);
+    if(resource==="competition-game-callup" && !canManageGames)return json({error:"Não tens permissões para gerir convocatórias."},403);
     try{
+      if(resource==="competition-game-callup"){
+        const gameId=url.searchParams.get("game_id")||id;
+        if(!gameId)return json({error:"Indica o jogo."},400);
+        const game=await sql.query("SELECT cg.id,c.season_age_group_id,sag.season_id,sag.age_group_id,cg.status FROM public.competition_games cg JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id WHERE cg.id=$1::uuid",[gameId]);
+        if(!game.length)return json({error:"Jogo não encontrado."},404);
+        if(request.method==="GET"){
+          const rows=await sql.query("SELECT a.id,a.full_name,a.athlete_code,COALESCE(cgc.selected,false) AS selected FROM public.athlete_registrations ar JOIN public.athletes a ON a.id=ar.athlete_id LEFT JOIN public.competition_game_callups cgc ON cgc.game_id=$1::uuid AND cgc.athlete_id=a.id WHERE ar.season_id=$2::uuid AND ar.age_group_id=$3::uuid AND ar.status='active' AND a.status='active' ORDER BY a.full_name",[gameId,game[0].season_id,game[0].age_group_id]);
+          return json(rows);
+        }
+        if(request.method==="PUT"){
+          if(game[0].status==="played")return json({error:"Não é possível alterar a convocatória de um jogo realizado."},409);
+          const body=await request.json() as {athlete_ids?:string[]};
+          if(!Array.isArray(body.athlete_ids))return json({error:"Indica os atletas convocados."},400);
+          const active=await sql.query("SELECT ar.athlete_id FROM public.athlete_registrations ar JOIN public.athletes a ON a.id=ar.athlete_id WHERE ar.season_id=$1::uuid AND ar.age_group_id=$2::uuid AND ar.status='active' AND a.status='active'",[game[0].season_id,game[0].age_group_id]);
+          const allowed=new Set(active.map((x:Row)=>String(x.athlete_id)));
+          const selected=[...new Set(body.athlete_ids.map(String))];
+          if(selected.some(x=>!allowed.has(x)))return json({error:"A convocatória contém atletas que não estão inscritos e ativos neste escalão."},400);
+          await sql.query("DELETE FROM public.competition_game_callups WHERE game_id=$1::uuid",[gameId]);
+          if(selected.length)await sql.query("INSERT INTO public.competition_game_callups(game_id,athlete_id,selected) SELECT $1::uuid,unnest($2::uuid[]),true",[gameId,selected]);
+          return json({success:true,selected_count:selected.length});
+        }
+      }
       if(resource==="competitions"){
         if(request.method==="GET"){
           const rows=await sql.query("SELECT c.*,sag.season_id,sag.age_group_id,s.name AS season_name,s.status AS season_status,g.name AS age_group_name,(SELECT COUNT(*)::int FROM public.competition_games cg WHERE cg.competition_id=c.id) AS games_count FROM public.competitions c JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id ORDER BY s.name DESC,g.name,c.name");
