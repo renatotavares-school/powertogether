@@ -351,6 +351,76 @@ export const onRequest = async ({request,env}:Context) => {
       return json({error:error instanceof Error?error.message:"Erro ao processar pedidos de acesso."},500);
     }
   }
+
+  if(resource==="competitions" || resource==="competition-games"){
+    if(account.role!=="admin")return json({error:"Apenas o administrador pode gerir competições e jogos."},403);
+    try{
+      if(resource==="competitions"){
+        if(request.method==="GET"){
+          const rows=await sql.query("SELECT c.*,sag.season_id,sag.age_group_id,s.name AS season_name,g.name AS age_group_name,(SELECT COUNT(*)::int FROM public.competition_games cg WHERE cg.competition_id=c.id) AS games_count FROM public.competitions c JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id ORDER BY s.name DESC,g.name,c.name");
+          return json(rows);
+        }
+        if(request.method==="POST" || request.method==="PUT"){
+          const body=await request.json() as {season_age_group_id?:string;name?:string;organizer?:string;notes?:string;status?:string};
+          const name=String(body.name||"").trim();
+          if(!name||name.length>200)return json({error:"Indica o nome da competição (máximo 200 caracteres)."},400);
+          if(request.method==="POST"){
+            if(!body.season_age_group_id)return json({error:"Seleciona a época e o escalão."},400);
+            const scope=await sql.query("SELECT id FROM public.season_age_groups WHERE id=$1::uuid",[body.season_age_group_id]);
+            if(!scope.length)return json({error:"A combinação de época e escalão não existe."},400);
+            const created=await sql.query("INSERT INTO public.competitions(season_age_group_id,name,organizer,notes,status) VALUES($1::uuid,$2,$3,$4,$5) RETURNING *",[body.season_age_group_id,name,String(body.organizer||"").trim()||null,String(body.notes||"").trim()||null,body.status||"active"]);
+            return json(created[0],201);
+          }
+          if(!id)return json({error:"Identificador da competição em falta."},400);
+          const updated=await sql.query("UPDATE public.competitions SET name=$1,organizer=$2,notes=$3,status=$4,updated_at=now() WHERE id=$5::uuid RETURNING *",[name,String(body.organizer||"").trim()||null,String(body.notes||"").trim()||null,body.status||"active",id]);
+          return updated.length?json(updated[0]):json({error:"Competição não encontrada."},404);
+        }
+        if(request.method==="DELETE"){
+          if(!id)return json({error:"Identificador da competição em falta."},400);
+          const deleted=await sql.query("DELETE FROM public.competitions WHERE id=$1::uuid RETURNING id",[id]);
+          return deleted.length?json({success:true}):json({error:"Competição não encontrada."},404);
+        }
+      }else{
+        if(request.method==="GET"){
+          const competitionId=url.searchParams.get("competition_id");
+          if(!competitionId)return json({error:"Indica a competição."},400);
+          const rows=await sql.query("SELECT * FROM public.competition_games WHERE competition_id=$1::uuid ORDER BY scheduled_at,id",[competitionId]);
+          return json(rows);
+        }
+        if(request.method==="POST"){
+          const body=await request.json() as {competition_id?:string;scheduled_at?:string;opponent?:string;venue?:string;home_away?:string;home_score?:number|string|null;away_score?:number|string|null;status?:string;notes?:string};
+          const opponent=String(body.opponent||"").trim(),date=String(body.scheduled_at||"");
+          if(!body.competition_id||!opponent||!date||!Number.isFinite(Date.parse(date))||!["home","away"].includes(String(body.home_away)))return json({error:"Preenche a data/hora, adversário e se o jogo é em casa ou fora."},400);
+          const status=String(body.status||"scheduled"),homeScore=body.home_score===""||body.home_score==null?null:Number(body.home_score),awayScore=body.away_score===""||body.away_score==null?null:Number(body.away_score);
+          if(!["scheduled","played","postponed","cancelled"].includes(status))return json({error:"Estado do jogo inválido."},400);
+          if(status==="played"&&(!Number.isInteger(homeScore)||!Number.isInteger(awayScore)||homeScore!<0||awayScore!<0))return json({error:"Para marcar o jogo como realizado, indica os dois resultados."},400);
+          const created=await sql.query("INSERT INTO public.competition_games(competition_id,scheduled_at,opponent,venue,home_away,home_score,away_score,status,notes) VALUES($1::uuid,$2::timestamptz,$3,$4,$5,$6,$7,$8,$9) RETURNING *",[body.competition_id,date,opponent,String(body.venue||"").trim()||null,body.home_away,homeScore,awayScore,status,String(body.notes||"").trim()||null]);
+          return json(created[0],201);
+        }
+        if(request.method==="PUT"){
+          if(!id)return json({error:"Identificador do jogo em falta."},400);
+          const body=await request.json() as {scheduled_at?:string;opponent?:string;venue?:string;home_away?:string;home_score?:number|string|null;away_score?:number|string|null;status?:string;notes?:string};
+          const opponent=String(body.opponent||"").trim(),date=String(body.scheduled_at||"");
+          const status=String(body.status||"scheduled"),homeScore=body.home_score===""||body.home_score==null?null:Number(body.home_score),awayScore=body.away_score===""||body.away_score==null?null:Number(body.away_score);
+          if(!opponent||!date||!Number.isFinite(Date.parse(date))||!["home","away"].includes(String(body.home_away))||!["scheduled","played","postponed","cancelled"].includes(status))return json({error:"Confirma a data/hora, adversário, local do jogo e estado."},400);
+          if(status==="played"&&(!Number.isInteger(homeScore)||!Number.isInteger(awayScore)||homeScore!<0||awayScore!<0))return json({error:"Para marcar o jogo como realizado, indica os dois resultados."},400);
+          const updated=await sql.query("UPDATE public.competition_games SET scheduled_at=$1::timestamptz,opponent=$2,venue=$3,home_away=$4,home_score=$5,away_score=$6,status=$7,notes=$8,updated_at=now() WHERE id=$9::uuid RETURNING *",[date,opponent,String(body.venue||"").trim()||null,body.home_away,homeScore,awayScore,status,String(body.notes||"").trim()||null,id]);
+          return updated.length?json(updated[0]):json({error:"Jogo não encontrado."},404);
+        }
+        if(request.method==="DELETE"){
+          if(!id)return json({error:"Identificador do jogo em falta."},400);
+          const deleted=await sql.query("DELETE FROM public.competition_games WHERE id=$1::uuid RETURNING id",[id]);
+          return deleted.length?json({success:true}):json({error:"Jogo não encontrado."},404);
+        }
+      }
+      return json({error:"Método não permitido."},405);
+    }catch(error){
+      const message=error instanceof Error?error.message:"Erro inesperado.";
+      if(message.includes("duplicate key"))return json({error:"Já existe uma competição com esse nome nesta época e escalão."},409);
+      if(message.includes("foreign key"))return json({error:"A época, escalão ou competição selecionada já não existe."},409);
+      return json({error:"Não foi possível guardar os dados da competição. "+message},500);
+    }
+  }
   if(resource==="director-scope" && isSportsDirector && request.method==="GET"){
     if(!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
     const assigned=await sql.query(`SELECT DISTINCT sag.id AS season_age_group_id,sag.season_id,sag.age_group_id,s.name AS season_name,s.status AS season_status,g.name AS age_group_name FROM public.season_age_groups sag JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id WHERE sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid ORDER BY s.name DESC,g.name`,[account.staff_id]);
