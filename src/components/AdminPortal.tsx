@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
+import { authClient } from "../lib/auth";
 import ExcelJS from "exceljs";
 import { CalendarDays, Users, UserRound, ClipboardList, Plus, Search, Pencil, Trash2, X, LogOut, Layers, ClipboardCheck, Eye, Upload, LayoutDashboard, UserCheck, Clock3, ArrowRight, RefreshCw, ChevronDown, ChevronUp, Download, Package, Wallet, AlertCircle, FilePlus2, Mail, Save, Trophy, FileText, Camera } from "lucide-react";
 
@@ -95,7 +96,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   const [loading,setLoading]=useState(true); const [saving,setSaving]=useState(false);
   const [error,setError]=useState(""); const [query,setQuery]=useState("");
   const [editing,setEditing]=useState<Row|null>(null); const [form,setForm]=useState<Record<string,string>>({});
-  useEffect(()=>{let objectUrl="";let cancelled=false;setAthletePhotoPreview("");if(active==="athletes"&&editing?.photo_key){fetch(`/api/admin/athlete-photo-download/${encodeURIComponent(String(editing.id))}`,{headers:{"Authorization":`Bearer ${token}`}}).then(async response=>{if(!response.ok)throw new Error("Não foi possível carregar a fotografia.");return response.blob();}).then(blob=>{if(cancelled)return;objectUrl=URL.createObjectURL(blob);setAthletePhotoPreview(objectUrl);}).catch(()=>{if(!cancelled)setAthletePhotoPreview("");});}return()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl);};},[active,editing,token]);
+  useEffect(()=>{let objectUrl="";let cancelled=false;setAthletePhotoPreview("");if(active==="athletes"&&editing?.photo_key){authClient.getJWTToken().then(accessToken=>{if(!accessToken)throw new Error("Sessão expirada.");return fetch(`/api/admin/athlete-photo-download/${encodeURIComponent(String(editing.id))}`,{headers:{"Authorization":`Bearer ${accessToken}`}});}).then(async response=>{if(!response.ok)throw new Error("Não foi possível carregar a fotografia.");return response.blob();}).then(blob=>{if(cancelled)return;objectUrl=URL.createObjectURL(blob);setAthletePhotoPreview(objectUrl);}).catch(()=>{if(!cancelled)setAthletePhotoPreview("");});}return()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl);};},[active,editing,token]);
   const current=modules.find(m=>m.key===active); const fields=current?baseFields[active as ModuleKey]:[];
   const visibleUsers=useMemo(()=>{
     const normalize=(value:unknown)=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-PT");
@@ -110,9 +111,20 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   },[userRows,userSearch,userStatusFilter]);
   const headers=useMemo(()=>{const hidden=["notes","guardian_email","guardian_phone","min_birth_year","max_birth_year"];const visible=fields.filter(f=>!hidden.includes(f.key));if(active==="registrations"){const registrationVisible=visible.filter(f=>!["registration_exempt","monthly_exempt","exemption_reason","availability_reason","team_role","jersey_number"].includes(f.key));const availability=visible.find(f=>f.key==="availability");return [...registrationVisible.slice(0,5),...(availability?[availability]:[])];}return visible.slice(0,6);},[fields,active]);
   async function request(resource:string,method="GET",body?:unknown,id?:string) {
-    const response=await fetch(`/api/admin/${resource}${id?`/${id}`:""}`,{method,headers:{"Authorization":`Bearer ${token}`,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok) throw new Error(data.error||"Não foi possível concluir a operação."); return data;
+    const url=`/api/admin/${resource}${id?`/${id}`:""}`;
+    const send=async(retry:boolean)=>{
+      const accessToken=await authClient.getJWTToken();
+      if(!accessToken)throw new Error("A sessão expirou. Inicia sessão novamente.");
+      const response=await fetch(url,{method,headers:{"Authorization":`Bearer ${accessToken}`,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
+      if(response.status===401&&retry){
+        const refreshed=await authClient.getJWTToken();
+        if(refreshed&&refreshed!==accessToken)return send(false);
+      }
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||"Não foi possível concluir a operação.");
+      return data;
+    };
+    return send(true);
   }
   async function loadPending(){setLoading(true);try{const data=await request("access-requests");setPendingRequests(data);}catch(e){setError(e instanceof Error?e.message:"Erro ao carregar pedidos de acesso.");}finally{setLoading(false);}}
   async function loadUsers(){setLoading(true);setError("");try{const data=await request("users");setUserRows(data.users||[]);setUserStaffOptions(data.staff||[]);setUserAthleteOptions(data.athletes||[]);}catch(e){setError(e instanceof Error?e.message:"Erro ao carregar utilizadores.");}finally{setLoading(false);}}
