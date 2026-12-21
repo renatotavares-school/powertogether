@@ -145,23 +145,6 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   function openCreate(){if(!current)return;setEditing(null);setDocumentFiles({});setDocumentIgnored({});setAthletePhoto(null);const initial:Record<string,string>={};fields.forEach(f=>{initial[f.key]=f.key==="status"?(active==="seasons"?"planned":"active"):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?"false":f.key==="registration_date"?new Date().toISOString().slice(0,10):"";});setForm(initial);setError("");}
   function openEdit(row:Row){setEditing(row);setAthletePhoto(null);setDocumentFiles({});setDocumentIgnored(Object.fromEntries(documents.filter(d=>d.registration_id===row.id).map(d=>[String(d.document_type_id),Boolean(d.ignored)])));const values:Record<string,string>={};fields.forEach(f=>{const v=row[f.key];values[f.key]=v==null?"":f.type==="date"?String(v).slice(0,10):String(v);});setForm(values);setError("");}
   async function cancelRegistration(){if(!cancelTarget||!cancelDate)return;setSaving(true);setError("");try{await request("registrations","PUT",{status:"cancelled",cancellation_date:cancelDate},String(cancelTarget.id));setCancelTarget(null);await loadAll();}catch(e){setError(e instanceof Error?e.message:"Não foi possível cancelar a inscrição.");}finally{setSaving(false);}}
-  function validateImportRows(data:Record<string,unknown>[]){
-    const problems:{row:number;message:string}[]=[];const seen=new Set<string>();
-    data.forEach((r,i)=>{
-      const row=i+2,fullName=String(r.full_name||"").trim();
-      if(!fullName)problems.push({row,message:"O nome completo é obrigatório."});
-      const email=String(r.email||"").trim(),guardianEmail=String(r.guardian_email||"").trim();
-      if(email&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))problems.push({row,message:"Email inválido."});
-      if(guardianEmail&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(guardianEmail))problems.push({row,message:"Email do encarregado inválido."});
-      for(const field of ["phone","guardian_phone"]){const v=String(r[field]||"").replace(/\\D/g,"");if(v&&(v.length<9||v.length>15))problems.push({row,message:field==="phone"?"Telemóvel deve ter entre 9 e 15 dígitos.":"Telemóvel do encarregado deve ter entre 9 e 15 dígitos."});}
-      if(r.gender&&!["F","M","Other"].includes(String(r.gender)))problems.push({row,message:"Género inválido (F, M ou Other)."});
-      if(r.status&&!["active","inactive"].includes(String(r.status)))problems.push({row,message:"Estado inválido (active ou inactive)."});
-      const key=[fullName.toLocaleLowerCase("pt-PT"),String(r.birth_date||"")].join("|");
-      if(fullName&&seen.has(key))problems.push({row,message:"Possível duplicado dentro do ficheiro."});seen.add(key);
-      if(fullName&&athletes.some(a=>String(a.full_name).toLocaleLowerCase("pt-PT")===fullName.toLocaleLowerCase("pt-PT")&&String(a.birth_date||"").slice(0,10)===String(r.birth_date||"")))problems.push({row,message:"Já existe um atleta com o mesmo nome e data de nascimento."});
-    });
-    return problems;
-  }
   async function readAthleteImport(file:File){
     setImportFileName(file.name);setImportResult("");setImportErrors([]);setImportRows([]);
     try{
@@ -181,12 +164,12 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
         if(populated){if(!obj.status)obj.status="active";parsed.push(obj);}
       }
       if(!parsed.length)throw new Error("Não foram encontrados atletas no ficheiro.");
-      setImportRows(parsed);setImportErrors(validateImportRows(parsed));
+      setImportRows(parsed);setImportErrors([]);
     }catch(e){setImportErrors([{row:0,message:e instanceof Error?e.message:"Não foi possível ler o Excel."}]);}
   }
   async function submitAthleteImport(){
-    if(!importRows.length||importErrors.length)return;setImportBusy(true);setError("");
-    try{const result=await request("athlete-import","POST",{rows:importRows});setImportResult(String(result.created||0)+" atleta(s) criado(s)."+(result.errors?.length?" "+result.errors.length+" linha(s) com erro.":""));if(result.errors?.length){setImportErrors(result.errors);return;}setImportOpen(false);setImportRows([]);setImportFileName("");await loadAll();}
+    if(!importRows.length)return;setImportBusy(true);setError("");
+    try{const result=await request("athlete-import","POST",{rows:importRows});setImportResult(String(result.created||0)+" atleta(s) criado(s) e "+String(result.updated||0)+" atualizado(s)."+(result.errors?.length?" "+result.errors.length+" linha(s) não processada(s).":""));if(result.errors?.length){setImportErrors(result.errors);await loadAll();return;}setImportOpen(false);setImportRows([]);setImportFileName("");await loadAll();}
     catch(e){setError(e instanceof Error?e.message:"Erro ao importar atletas.");}finally{setImportBusy(false);}
   }
   async function downloadAthleteTemplate(){
@@ -203,13 +186,6 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     sheet.addRow({full_name:"Exemplo Atleta",birth_date:new Date(2008,4,21),gender:"M",email:"exemplo@email.pt",phone:"912345678",status:"active"});
     sheet.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};sheet.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176BB5"}};
     sheet.getColumn(2).numFmt="dd/mm/yyyy";
-    for(let row=2;row<=1000;row++){
-      sheet.getCell(row,3).dataValidation={type:"list",allowBlank:true,formulae:['"F,M,Other"'],showErrorMessage:true,errorTitle:"Género inválido",error:"Escolhe F, M ou Other."};
-      sheet.getCell(row,11).dataValidation={type:"list",allowBlank:true,formulae:['"active,inactive"'],showErrorMessage:true,errorTitle:"Estado inválido",error:"Escolhe active ou inactive."};
-      sheet.getCell(row,6).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(ISNUMBER(SEARCH("@",F${row})),ISNUMBER(SEARCH(".",F${row})))`],showErrorMessage:true,errorTitle:"Email inválido",error:"Introduz um email válido."};
-      sheet.getCell(row,9).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(ISNUMBER(SEARCH("@",I${row})),ISNUMBER(SEARCH(".",I${row})))`],showErrorMessage:true,errorTitle:"Email inválido",error:"Introduz um email válido."};
-      for(const col of ["G","J"])sheet.getCell(`${col}${row}`).dataValidation={type:"custom",allowBlank:true,formulae:[`AND(LEN(${col}${row})>=9,LEN(${col}${row})<=15,IFERROR(ISNUMBER(VALUE(${col}${row})),FALSE))`],showErrorMessage:true,errorTitle:"Telemóvel inválido",error:"Introduz entre 9 e 15 dígitos, sem espaços."};
-    }
     sheet.views=[{state:"frozen",ySplit:1}];sheet.autoFilter={from:{row:1,column:1},to:{row:1,column:12}};
     const guide=workbook.addWorksheet("Instruções");
     guide.addRows([["INSTRUÇÕES DE PREENCHIMENTO"],["Preenche uma linha por atleta e elimina a linha de exemplo antes de usar o ficheiro."],["Data de nascimento: formato DD/MM/AAAA."],["Género: seleciona F, M ou Other no menu."],["Estado: active ou inactive."],["Email: utiliza um endereço válido (exemplo@dominio.pt)."],["Telemóvel: introduz entre 9 e 15 dígitos."],["A fotografia não é incluída no Excel; é adicionada na ficha individual do atleta."]]);
