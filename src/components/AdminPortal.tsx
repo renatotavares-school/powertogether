@@ -36,7 +36,6 @@ const baseFields: Record<ModuleKey, Field[]> = {
     {key:"gender",label:"Género",type:"select",options:[{value:"F",label:"Feminino"},{value:"M",label:"Masculino"},{value:"Other",label:"Outro"}]},
     {key:"license_number",label:"Número FPB"},{key:"inatel_number",label:"Número INATEL"},{key:"email",label:"Email",type:"email"},{key:"phone",label:"Telemóvel"},
     {key:"guardian_name",label:"Nome do encarregado de educação"},{key:"guardian_email",label:"Email do encarregado",type:"email"},{key:"guardian_phone",label:"Telemóvel do encarregado"},
-    {key:"availability",label:"Disponibilidade para jogos",type:"select",options:[{value:"available",label:"Disponível"},{value:"unavailable",label:"Indisponível"}]},{key:"availability_reason",label:"Justificação da indisponibilidade",type:"text",placeholder:"Indica o motivo (opcional)"},
     {key:"status",label:"Estado",type:"select",options:[{value:"active",label:"Ativo"},{value:"inactive",label:"Inativo"}]},{key:"notes",label:"Observações",type:"textarea"},
   ],
   registrations: [
@@ -44,6 +43,7 @@ const baseFields: Record<ModuleKey, Field[]> = {
     {key:"athlete_id",label:"Atleta",type:"select",required:true},{key:"registration_date",label:"Data de inscrição",type:"date",required:true},{key:"status",label:"Estado",type:"select",options:[{value:"active",label:"Ativa"},{value:"inactive",label:"Inativa"}]},
     {key:"registration_exempt",label:"Isento de inscrição?",type:"select",options:[{value:"true",label:"Sim"},{value:"false",label:"Não"}]},
     {key:"monthly_exempt",label:"Isento de mensalidades?",type:"select",options:[{value:"true",label:"Sim"},{value:"false",label:"Não"}]},
+    {key:"availability",label:"Disponibilidade para jogos",type:"select",options:[{value:"available",label:"Disponível"},{value:"unavailable",label:"Indisponível"}]},{key:"availability_reason",label:"Justificação da indisponibilidade",type:"text",placeholder:"Indica o motivo (opcional)"},
     {key:"exemption_reason",label:"Motivo da isenção",type:"textarea"},{key:"notes",label:"Observações",type:"textarea"},
   ],
   staff: [
