@@ -178,29 +178,42 @@ export const onRequest = async ({request,env}:Context) => {
       const body=await request.json() as {rows?:Record<string,unknown>[]};
       if(!Array.isArray(body.rows)||body.rows.length===0)return json({error:"O ficheiro não contém atletas para importar."},400);
       if(body.rows.length>1000)return json({error:"O limite por importação é de 1.000 atletas."},400);
-      const inserted:unknown[]=[];const errors:{row:number;message:string}[]=[];
+      const created:unknown[]=[];const updated:unknown[]=[];const errors:{row:number;message:string}[]=[];
+      const editable=["full_name","birth_date","gender","license_number","inatel_number","phone","guardian_name","guardian_email","guardian_phone","status","notes"] as const;
       for(let index=0;index<body.rows.length;index++){
         const row=body.rows[index]||{};
         const fullName=String(row.full_name||"").trim();
-        if(!fullName){errors.push({row:index+2,message:"O nome completo é obrigatório."});continue;}
-        const email=String(row.email||"").trim(),guardianEmail=String(row.guardian_email||"").trim();
-        const phone=String(row.phone||"").trim(),guardianPhone=String(row.guardian_phone||"").trim();
-        if(email&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){errors.push({row:index+2,message:"Email inválido."});continue;}
-        if(guardianEmail&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(guardianEmail)){errors.push({row:index+2,message:"Email do encarregado inválido."});continue;}
-        if(phone&&phone.replace(/\\D/g,"").length<9||phone&&phone.replace(/\\D/g,"").length>15){errors.push({row:index+2,message:"Telemóvel deve ter entre 9 e 15 dígitos."});continue;}
-        if(guardianPhone&&(guardianPhone.replace(/\\D/g,"").length<9||guardianPhone.replace(/\\D/g,"").length>15)){errors.push({row:index+2,message:"Telemóvel do encarregado deve ter entre 9 e 15 dígitos."});continue;}
-        if(row.gender&&!["F","M","Other"].includes(String(row.gender))){errors.push({row:index+2,message:"Género inválido (F, M ou Other)."});continue;}
-        const birthDate=row.birth_date?String(row.birth_date):null;
-        if(birthDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(birthDate)){errors.push({row:index+2,message:"Data de nascimento inválida; utiliza DD/MM/AAAA no Excel."});continue;}
-        if(birthDate){const parsed=new Date(birthDate+"T00:00:00Z");if(Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==birthDate){errors.push({row:index+2,message:"Data de nascimento inválida."});continue;}}
-        const duplicate=await sql.query("SELECT id FROM public.athletes WHERE lower(full_name)=lower($1) AND birth_date IS NOT DISTINCT FROM $2::date LIMIT 1",[fullName,birthDate]);
-        if(duplicate.length){errors.push({row:index+2,message:"Já existe um atleta com o mesmo nome e data de nascimento."});continue;}
-        const status=row.status?String(row.status):"active";
-        if(!["active","inactive"].includes(status)){errors.push({row:index+2,message:"Estado inválido (active ou inactive)."});continue;}
-        const result=await sql.query("INSERT INTO public.athletes (full_name,birth_date,gender,license_number,inatel_number,email,phone,guardian_name,guardian_email,guardian_phone,status,notes) VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,full_name",[fullName,birthDate,row.gender||null,row.license_number||null,row.inatel_number||null,email||null,phone||null,row.guardian_name||null,guardianEmail||null,guardianPhone||null,status,row.notes||null]);
-        inserted.push(result[0]);
+        const email=String(row.email||"").trim().toLowerCase();
+        if(!email&&!fullName){errors.push({row:index+2,message:"Indica pelo menos o nome completo ou o email."});continue;}
+        let birthDate: string|null=null;
+        if(row.birth_date){
+          const raw=String(row.birth_date).trim();
+          if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw))birthDate=raw;
+          else {const m=raw.match(/^(\\d{1,2})[./-](\\d{1,2})[./-](\\d{4})$/);if(m)birthDate=m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");}
+          if(!birthDate){errors.push({row:index+2,message:"Não foi possível interpretar a data de nascimento."});continue;}
+          const parsed=new Date(birthDate+"T00:00:00Z");if(Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==birthDate){errors.push({row:index+2,message:"Data de nascimento inválida."});continue;}
+        }
+        const existing=email?await sql.query("SELECT id FROM public.athletes WHERE lower(trim(email))=lower($1) LIMIT 1",[email]):[];
+        if(existing.length){
+          const assignments:string[]=[];const values:unknown[]=[];
+          for(const field of editable){
+            const raw=row[field];if(raw===undefined||raw===null||String(raw).trim()==="")continue;
+            values.push(field==="birth_date"?birthDate:String(raw).trim());
+            assignments.push(field+" = $"+values.length+(field==="birth_date"?"::date":""));
+          }
+          if(email){values.push(email);assignments.push("email = $"+values.length);}
+          if(assignments.length){
+            values.push(existing[0].id);
+            const result=await sql.query("UPDATE public.athletes SET "+assignments.join(", ")+" WHERE id=$"+values.length+"::uuid RETURNING id,full_name,email",[...values]);
+            updated.push(result[0]);
+          }
+          continue;
+        }
+        if(!fullName){errors.push({row:index+2,message:"O nome completo é obrigatório para criar um novo atleta."});continue;}
+        const result=await sql.query("INSERT INTO public.athletes (full_name,birth_date,gender,license_number,inatel_number,email,phone,guardian_name,guardian_email,guardian_phone,status,notes) VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,full_name,email",[fullName,birthDate,row.gender||null,row.license_number||null,row.inatel_number||null,email||null,row.phone||null,row.guardian_name||null,row.guardian_email||null,row.guardian_phone||null,row.status||"active",row.notes||null]);
+        created.push(result[0]);
       }
-      return json({created:inserted.length,errors,athletes:inserted},errors.length?207:201);
+      return json({created:created.length,updated:updated.length,errors,athletes:[...created,...updated]},errors.length?207:201);
     }
     if(resource==="athlete-photo-upload-url"&&request.method==="POST"){
       if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de fotografias não está configurado."},503);
