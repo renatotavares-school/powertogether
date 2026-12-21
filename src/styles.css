@@ -219,3 +219,11 @@
 /* Ações do cabeçalho alinhadas à direita */
 .admin-page-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-left:auto}
 @media(max-width:600px){.admin-page-heading-actions{width:100%;justify-content:flex-end}}
+
+/* Estado das cobranças na conta corrente */
+.admin-table tbody tr.finance-charge-overdue>td{background:#fff0f0;color:#a52d2d}
+.admin-table tbody tr.finance-charge-open>td{background:#fff8e6;color:#946200}
+.admin-table tbody tr.finance-charge-paid>td{background:#edf8f0;color:#216b3a}
+.admin-table tbody tr.finance-charge-overdue:hover>td{background:#ffe5e5}
+.admin-table tbody tr.finance-charge-open:hover>td{background:#fff1cc}
+.admin-table tbody tr.finance-charge-paid:hover>td{background:#ddf1e2}
