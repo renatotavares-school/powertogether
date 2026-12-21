@@ -378,7 +378,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     if(field.key==="registration_id")return displayValue(row.athlete_name?`${row.athlete_name} · ${row.season_name}`:value);
     if(field.key==="document_type_id")return displayValue(row.document_type_name||value);
     if(field.key in special)return displayValue(special[field.key]);
-    if(field.key==="monthly_exempt")return value===true||value==="true"?"Sim":value===false||value==="false"?"Não":displayValue(value);
+    if(["registration_exempt","monthly_exempt"].includes(field.key))return value===true||value==="true"?"Sim":value===false||value==="false"?"Não":displayValue(value);
     if(field.key==="status")return value==="active"?"Ativo":value==="inactive"?"Inativo":value==="planned"?"Planeada":value==="closed"?"Encerrada":value==="cancelled"?"Cancelada":value==="pending"?"Por entregar":value==="submitted"?"Entregue":value==="validated"?"Validado":value==="rejected"?"Rejeitado":displayValue(value);
     return displayValue(value);
   };
