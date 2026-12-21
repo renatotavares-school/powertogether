@@ -174,10 +174,11 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     const recipient=String(row.guardian_email||row.athlete_email||"").trim();
     const total=overdue.reduce((sum,ch)=>sum+Number(ch.balance||0),0);
     const lines=overdue.map(ch=>"- "+String(ch.description||"Cobrança")+" (vencimento: "+displayValue(ch.due_date)+"): "+money(ch.balance)).join("\n");
-    const greeting=String(row.guardian_name||"").trim()?("Exmo.(a) Sr.(a) "+String(row.guardian_name).trim()+","):"Exmo.(a) Encarregado(a) de Educação,";
+    const greeting=String(row.guardian_name||"").trim()?("Exmo.(a) Sr.(a) "+String(row.guardian_name).trim()+","):("Exmo.(a) Sr.(a) "+String(row.athlete_name||"Atleta").trim()+",");
     setDebtNoticeRecipient(recipient);
     setDebtNoticeSubject("Powertogether - Valores em dívida época "+String(row.season_name||""));
-    setDebtNoticeMessage(greeting+"\n\nVerificámos que existem valores vencidos por regularizar relativos à participação de "+String(row.athlete_name||"")+" no Powertogether, na época "+String(row.season_name||"")+".\n\nDetalhe dos valores em dívida:\n"+lines+"\n\nTotal de valores em dívida: "+money(total)+"\n\nSolicitamos que proceda à regularização dos valores indicados. Caso já tenha efetuado o pagamento, agradecemos que desconsidere esta notificação e que nos envie o respetivo comprovativo.\n\nCom os melhores cumprimentos,\nPowertogether"+(String(finance.payment_disclaimer||"").trim()?"\n\n"+String(finance.payment_disclaimer).trim():""));
+    const disclaimer=String(finance.payment_disclaimer||"").trim();
+    setDebtNoticeMessage(greeting+"\n\nVerificámos que existem valores vencidos por regularizar relativos à participação de "+String(row.athlete_name||"")+" no Powertogether, na época "+String(row.season_name||"")+".\n\nDetalhe dos valores em dívida:\n"+lines+"\n\nTotal de valores em dívida: "+money(total)+"\n\nSolicitamos que proceda à regularização dos valores indicados. Caso já tenha efetuado o pagamento, agradecemos que desconsidere esta notificação e que nos envie o respetivo comprovativo."+(disclaimer?"\n\n"+disclaimer:"")+"\n\nCom os melhores cumprimentos,\nPowertogether");
     setDebtNoticeOpen(true);
   }
   async function sendDebtNotice(){
