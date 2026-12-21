@@ -39,9 +39,9 @@ export const onRequest = async ({request,env}:Context) => {
   const sql=neon(env.DATABASE_URL);
   const url=new URL(request.url);
   const parts=url.pathname.split("/").filter(Boolean);
-  const resource=parts[2] as keyof typeof resources;
+  const resource=parts[2]||"";
   const id=parts[3];
-  const config=resources[resource];
+  const config=resources[resource as keyof typeof resources];
   const accounts=await sql.query("SELECT role,status,staff_id FROM public.app_users WHERE user_id = $1::uuid",[userId]);
   if (!accounts.length || accounts[0].status!=="approved") return json({error:"A conta não tem acesso aprovado."},403);
   const account=accounts[0];
