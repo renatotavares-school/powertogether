@@ -51,7 +51,7 @@ export default function App() {
         refreshing = false;
       }
     };
-    const interval = window.setInterval(() => { void refreshSession(); }, 5 * 60 * 1000);
+    const interval = window.setInterval(() => { void refreshSession(); }, 10 * 60 * 1000);
     const onFocus = () => { void refreshSession(); };
     const onVisibility = () => { if (document.visibilityState === "visible") void refreshSession(); };
     window.addEventListener("focus", onFocus);
