@@ -224,7 +224,7 @@ export const onRequest = async ({request,env}:Context) => {
       const selected=allAssociations.find((x:any)=>String(x.season_age_group_id)===scopedId);
       if(!selected)return json({error:"Não tens permissões para esta época e escalão."},403);
       if(request.method==="DELETE"&&parts[3]==="payment"){
-        if(account.role!=="admin")return json({error:"Apenas o administrador pode eliminar pagamentos."},403);
+        if(!["admin","sports_director"].includes(String(account.role)))return json({error:"Não tens permissões para eliminar pagamentos."},403);
         const paymentId=parts[4]||"";
         const chargeId=url.searchParams.get("charge_id")||"";
         if(!paymentId||!chargeId)return json({error:"Indica o pagamento e a cobrança associada."},400);
@@ -239,7 +239,7 @@ export const onRequest = async ({request,env}:Context) => {
         return json({deleted:true,payment_id:paymentId,affected_charges:affectedIds.length});
       }
       if(request.method==="DELETE"){
-        if(account.role!=="admin")return json({error:"Apenas o administrador pode eliminar cobranças."},403);
+        if(!["admin","sports_director"].includes(String(account.role)))return json({error:"Não tens permissões para eliminar cobranças."},403);
         if(!id)return json({error:"Indica a cobrança a eliminar."},400);
         const target=await sql.query(`SELECT fc.id,fc.registration_id,fc.status FROM public.financial_charges fc JOIN public.athlete_registrations r ON r.id=fc.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE fc.id=$1::uuid AND sag.id=$2::uuid`,[id,scopedId]);
         if(!target.length)return json({error:"A cobrança não existe neste âmbito financeiro."},404);
