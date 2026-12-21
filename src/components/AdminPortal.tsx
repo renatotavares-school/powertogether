@@ -128,7 +128,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
         const scopedSeasons:Row[]=(scope||[]).reduce((acc:Row[],x:Row)=>acc.some(y=>String(y.id)===String(x.season_id))?acc:[...acc,{id:String(x.season_id),name:x.season_name,status:x.season_status}],[]);
         const scopedGroups:Row[]=(scope||[]).reduce((acc:Row[],x:Row)=>acc.some(y=>String(y.id)===String(x.age_group_id))?acc:[...acc,{id:String(x.age_group_id),name:x.age_group_name}],[]);
         setRows(list);setSeasons(scopedSeasons);setGroups(scopedGroups);setSeasonGroups(scope);setAthletes(a);setStaff([]);setDocumentTypes(dt);setRegistrationsForOptions(regs);setDocuments(docs);
-        if(active==="registrations"&&!registrationSeason){setRegistrationSeason(String(scopedSeasons[0]?.id||""));}
+        if(active==="registrations"&&(!registrationSeason||registrationSeason==="*")){setRegistrationSeason(String(scopedSeasons.find(x=>x.status==="active")?.id||scopedSeasons[0]?.id||""));}
       }else{
         const [list,s,g,a,sg,st,dt,regs,docs]=await Promise.all([request(active),request("seasons"),request("age-groups"),request("athletes"),request("season-age-groups"),request("staff"),request("document-types"),request("registrations"),request("documents")]);
         setRows(list);setSeasons(s);if(active==="registrations"&&!registrationSeason){setRegistrationSeason(String(s.find((x:Row)=>x.status==="active")?.id||""));}setGroups(g);setAthletes(a);setSeasonGroups(sg);setStaff(st);setDocumentTypes(dt);setRegistrationsForOptions(regs);setDocuments(docs);
