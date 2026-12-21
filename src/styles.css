@@ -156,6 +156,7 @@
 .finance-scope-row>div p,.finance-list-heading>div p{margin:4px 0 0;color:var(--muted,#667085)}
 .finance-scope-row{align-items:flex-start;flex-direction:column;justify-content:flex-start;gap:14px}
 .finance-scope-row select{display:block;width:min(360px,100%);min-width:0;max-width:100%;height:42px;padding:0 38px 0 12px;border:1px solid #d5dee8;border-radius:7px;background:#fff;color:#344a63;font:500 13px "DM Sans",Arial,sans-serif;box-sizing:border-box;cursor:pointer;outline:none}
+.finance-scope-filters{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}.finance-scope-filters .admin-filter{min-width:190px}.finance-scope-filters .admin-filter select{width:100%;min-width:190px;max-width:280px}.finance-scope-filters .admin-filter select:disabled{background:#f5f7fa;color:#98a2b3;cursor:not-allowed}
 .finance-scope-row select:focus{border-color:#6aa4e8;box-shadow:0 0 0 3px rgba(49,126,218,.10)}
 .finance-list-heading{margin-bottom:18px}
 .finance-list-heading .admin-search{min-width:260px}
