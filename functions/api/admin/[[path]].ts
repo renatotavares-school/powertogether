@@ -53,6 +53,8 @@ export const onRequest = async ({request,env}:Context) => {
   const directorRegistrationResources=["registrations","documents","document-upload-url","document-download"];
   if(resource==="finance"){
     if(!isFinanceManager&&!(isCoach&&request.method==="GET"))return json({error:"Não tens permissões para consultar a área financeira."},403);
+  } else if(["finance-payment-upload-url","finance-payment-download"].includes(resource)){
+    if(!isFinanceManager&&!(isCoach&&request.method==="GET"&&resource==="finance-payment-download"))return json({error:"Não tens permissões para aceder a comprovativos de pagamento."},403);
   } else if(isSportsDirector && resource==="director-scope" && request.method==="GET") {
     // Metadata required to populate only the season/age-group assignments available to this director.
   } else if(isSportsDirector && resource==="athletes" && ["GET","POST","PUT"].includes(request.method)) {
@@ -663,7 +665,7 @@ export const onRequest = async ({request,env}:Context) => {
               allocations.push({charge_id:String(created[0].id),amount:Number(body.amount)});
             }
           }else return json({error:"Seleciona o tipo de pagamento."},400);
-          const payment=await sql.query("INSERT INTO public.payments(athlete_id,paid_at,amount,method,reference,notes,recorded_by_user_id,recorded_by_staff_id) VALUES($1::uuid,COALESCE($2::date,CURRENT_DATE),$3,$4,$5,$6,$7::uuid,$8::uuid) RETURNING *",[body.athlete_id,body.paid_at||null,body.amount,body.method,body.reference||null,body.notes||null,userId,account.staff_id||null]);
+          const payment=await sql.query("INSERT INTO public.payments(athlete_id,paid_at,amount,method,reference,notes,recorded_by_user_id,recorded_by_staff_id,receipt_file_key,receipt_file_name) VALUES($1::uuid,COALESCE($2::date,CURRENT_DATE),$3,$4,$5,$6,$7::uuid,$8::uuid,$9,$10) RETURNING *",[body.athlete_id,body.paid_at||null,body.amount,body.method,body.reference||null,body.notes||null,userId,account.staff_id||null,body.receipt_file_key||null,body.receipt_file_name||null]);
           for(const item of allocations){
             await sql.query("INSERT INTO public.payment_allocations(payment_id,charge_id,amount) VALUES($1::uuid,$2::uuid,$3)",[payment[0].id,item.charge_id,item.amount]);
             await sql.query("UPDATE public.financial_charges SET status=CASE WHEN (SELECT COALESCE(SUM(amount),0) FROM public.payment_allocations WHERE charge_id=$1::uuid)>=amount THEN 'paid' WHEN (SELECT COALESCE(SUM(amount),0) FROM public.payment_allocations WHERE charge_id=$1::uuid)>0 THEN 'partial' ELSE 'open' END,updated_at=now() WHERE id=$1::uuid",[item.charge_id]);
@@ -674,6 +676,29 @@ export const onRequest = async ({request,env}:Context) => {
       }
       return json({error:"Método não permitido."},405);
     }catch(error){return json({error:error instanceof Error?error.message:"Erro ao processar operação financeira."},400);}
+  }
+  if(resource==="finance-payment-upload-url"&&request.method==="POST"){
+    if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de comprovativos não está configurado."},503);
+    const body=await request.json() as {athlete_id?:string;file_name?:string;content_type?:string};
+    if(!body.athlete_id||!body.file_name||!body.content_type)return json({error:"Faltam dados do comprovativo."},400);
+    const allowed=["application/pdf","image/jpeg","image/png","image/webp"];
+    if(!allowed.includes(body.content_type))return json({error:"Formato não permitido. Utiliza PDF, JPG, PNG ou WEBP."},400);
+    const athlete=await sql.query("SELECT id FROM public.athletes WHERE id=$1::uuid",[body.athlete_id]);
+    if(!athlete.length)return json({error:"Atleta não encontrado."},404);
+    const safeName=body.file_name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);
+    const key=`payment-receipts/${body.athlete_id}/${crypto.randomUUID()}-${safeName}`;
+    const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+    const upload_url=await getSignedUrl(s3,new PutObjectCommand({Bucket:"powertogether-documents",Key:key,ContentType:body.content_type}),{expiresIn:300});
+    return json({upload_url,file_key:key,headers:{"Content-Type":body.content_type}});
+  }
+  if(resource==="finance-payment-download"&&request.method==="GET"){
+    if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de comprovativos não está configurado."},503);
+    if(!id)return json({error:"Identificador do pagamento em falta."},400);
+    const rows=await sql.query("SELECT p.receipt_file_key FROM public.payments p WHERE p.id=$1::uuid",[id]);
+    if(!rows.length||!rows[0].receipt_file_key)return json({error:"Comprovativo não encontrado."},404);
+    const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+    const download_url=await getSignedUrl(s3,new GetObjectCommand({Bucket:"powertogether-documents",Key:String(rows[0].receipt_file_key)}),{expiresIn:300});
+    return Response.redirect(download_url,302);
   }
   if(resource==="coach-dashboard"){
     if(request.method!=="GET")return json({error:"Método não permitido."},405);
@@ -698,7 +723,7 @@ export const onRequest = async ({request,env}:Context) => {
       return json({available_athletes:Number(available[0]?.available_athletes||0),next_game:next[0]||null,days_until_next_game:days});
     }catch(error){return json({error:error instanceof Error?error.message:"Não foi possível carregar o dashboard do treinador."},500);}
   }
-  if (!config && !["document-upload-url","document-download","athlete-photo-upload-url","athlete-photo-download","athlete-import","access-requests","director-scope"].includes(resource)) return json({error:"Recurso não encontrado."},404);
+  if (!config && !["document-upload-url","document-download","athlete-photo-upload-url","athlete-photo-download","finance-payment-upload-url","finance-payment-download","athlete-import","access-requests","director-scope"].includes(resource)) return json({error:"Recurso não encontrado."},404);
 
   try {
     if(resource==="athlete-import"&&request.method==="POST"){
