@@ -213,7 +213,8 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     setLoading(true);setError("");
     try{
       const list:Row[]=await request("competitions");
-      const scopes:Row[]=sportsDirector?await request("director-scope"):coach?list.filter((x,i,all)=>all.findIndex(y=>String(y.season_id)===String(x.season_id)&&String(y.age_group_id)===String(x.age_group_id))===i).map(x=>({season_id:x.season_id,age_group_id:x.age_group_id,season_name:x.season_name,age_group_name:x.age_group_name,season_status:x.season_status})):await request("season-age-groups");
+      const scopesRaw:Row[]=sportsDirector?await request("director-scope"):coach?list.filter((x,i,all)=>all.findIndex(y=>String(y.season_id)===String(x.season_id)&&String(y.age_group_id)===String(x.age_group_id))===i).map(x=>({season_id:x.season_id,age_group_id:x.age_group_id,season_name:x.season_name,age_group_name:x.age_group_name,season_status:x.season_status})):await request("season-age-groups");
+      const scopes:Row[]=sportsDirector?scopesRaw.map(scope=>({...scope,id:String(scope.season_age_group_id||scope.id||"")})):scopesRaw;
       const visibleList=sportsDirector?list.filter(x=>scopes.some(scope=>String(scope.id)===String(x.season_age_group_id))):list;setCompetitions(visibleList);setSeasonGroups(scopes);
       const activeSeason=scopes.find((x:Row)=>x.season_status==="active");
       const effectiveSeason=competitionSeasonFilter||String(activeSeason?.season_id||"");
