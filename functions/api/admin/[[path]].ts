@@ -43,9 +43,10 @@ export const onRequest = async ({request,env}:Context) => {
   const resource=parts[2]||"";
   const id=parts[3];
   const config=resources[resource as keyof typeof resources];
-  const accounts=await sql.query("SELECT role,status,staff_id FROM public.app_users WHERE user_id = $1::uuid",[userId]);
+  const accounts=await sql.query("SELECT role,status,staff_id,read_only FROM public.app_users WHERE user_id = $1::uuid",[userId]);
   if (!accounts.length || accounts[0].status!=="approved") return json({error:"A conta não tem acesso aprovado."},403);
   const account=accounts[0];
+  if(account.read_only&&request.method!=="GET")return json({error:"Esta conta tem permissões apenas de leitura."},403);
   const isFinanceManager=["admin","director_general","sports_director","treasurer"].includes(String(account.role));
   const isCoach=String(account.role)==="coach";
   const isSportsDirector=String(account.role)==="sports_director";
@@ -200,7 +201,7 @@ export const onRequest = async ({request,env}:Context) => {
     try {
       if(request.method==="GET"){
         const [users,staffRows,athleteRows]=await Promise.all([
-          sql.query(`SELECT n.id AS user_id,n.name,n.email,n."createdAt" AS created_at,COALESCE(u.role,'pending') AS role,COALESCE(u.status,'pending') AS status,u.staff_id,u.athlete_id,u.phone,u.approved_at,u.approved_by,s.first_name AS staff_first_name,s.last_name AS staff_last_name,s.role_title,a.full_name AS athlete_full_name,approver.name AS approved_by_name FROM neon_auth."user" n LEFT JOIN public.app_users u ON u.user_id=n.id LEFT JOIN public.staff s ON s.id=u.staff_id LEFT JOIN public.athletes a ON a.id=u.athlete_id LEFT JOIN neon_auth."user" approver ON approver.id=u.approved_by ORDER BY n."createdAt" DESC`),
+          sql.query(`SELECT n.id AS user_id,n.name,n.email,n."createdAt" AS created_at,COALESCE(u.role,'pending') AS role,COALESCE(u.status,'pending') AS status,u.staff_id,u.athlete_id,u.phone,u.read_only,u.approved_at,u.approved_by,s.first_name AS staff_first_name,s.last_name AS staff_last_name,s.role_title,a.full_name AS athlete_full_name,approver.name AS approved_by_name FROM neon_auth."user" n LEFT JOIN public.app_users u ON u.user_id=n.id LEFT JOIN public.staff s ON s.id=u.staff_id LEFT JOIN public.athletes a ON a.id=u.athlete_id LEFT JOIN neon_auth."user" approver ON approver.id=u.approved_by ORDER BY n."createdAt" DESC`),
           sql.query("SELECT id,first_name,last_name,role_title,status,email FROM public.staff ORDER BY last_name,first_name"),
           sql.query("SELECT id,full_name,status,email FROM public.athletes ORDER BY full_name")
         ]);
@@ -208,7 +209,7 @@ export const onRequest = async ({request,env}:Context) => {
       }
       if(request.method==="POST"){
         if(!env.NEON_API_KEY)return json({error:"Falta configurar o secret NEON_API_KEY no Cloudflare para permitir a criação de contas."},503);
-        const body=await request.json() as {name?:string;email?:string;role?:string;status?:string;staff_id?:string;athlete_id?:string};
+        const body=await request.json() as {name?:string;email?:string;role?:string;status?:string;staff_id?:string;athlete_id?:string;read_only?:boolean};
         const name=String(body.name||"").trim(),email=String(body.email||"").trim().toLowerCase();
         const roles=["admin","director_general","sports_director","treasurer","coach","athlete"];
         const statuses=["approved","suspended","pending"];
@@ -244,7 +245,7 @@ export const onRequest = async ({request,env}:Context) => {
           authUserId=String(createdData.id||createdData.user?.id||"");
           if(!authUserId)throw new Error("O Neon criou a conta mas não devolveu o identificador.");
           const role=body.status==="pending"?"pending":body.role;
-          await sql.query("INSERT INTO public.app_users(user_id,role,status,staff_id,athlete_id,approved_by,approved_at) VALUES($1::uuid,$2,$3,$4::uuid,$5::uuid,$6::uuid,CASE WHEN $3='approved' THEN now() ELSE NULL END)",[authUserId,role,body.status,staffId,athleteId,userId]);
+          await sql.query("INSERT INTO public.app_users(user_id,role,status,staff_id,athlete_id,read_only,approved_by,approved_at) VALUES($1::uuid,$2,$3,$4::uuid,$5::uuid,$6,$7::uuid,CASE WHEN $3='approved' THEN now() ELSE NULL END)",[authUserId,role,body.status,staffId,athleteId,Boolean(body.read_only),userId]);
           const settings=await sql.query("SELECT smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,smtp_password_encrypted FROM public.email_settings WHERE id=1");
           if(!settings.length||!settings[0].smtp_password_encrypted||!env.SMTP_ENCRYPTION_KEY){
             return json({success:true,invitation_sent:false,message:"Conta criada e perfil associado, mas o SMTP integrado não está configurado. Configura o serviço de email e volta a enviar a comunicação.",user_id:authUserId},201);
@@ -290,7 +291,7 @@ export const onRequest = async ({request,env}:Context) => {
         }
       }
       if(request.method==="PUT"){
-        const body=await request.json() as {user_id?:string;role?:string;status?:string;staff_id?:string;athlete_id?:string};
+        const body=await request.json() as {user_id?:string;role?:string;status?:string;staff_id?:string;athlete_id?:string;read_only?:boolean};
         const roles=["admin","director_general","sports_director","treasurer","coach","athlete","pending"];
         const statuses=["approved","suspended","pending"];
         if(!body.user_id||!body.role||!roles.includes(body.role)||!body.status||!statuses.includes(body.status))return json({error:"Confirma o utilizador, perfil e estado do acesso."},400);
@@ -317,7 +318,7 @@ export const onRequest = async ({request,env}:Context) => {
           athleteId=body.athlete_id;
         }
         const role=body.status==="pending"?"pending":body.role;
-        const saved=await sql.query("INSERT INTO public.app_users(user_id,role,status,staff_id,athlete_id,approved_by,approved_at) VALUES($1::uuid,$2,$3,$4::uuid,$5::uuid,$6::uuid,CASE WHEN $3='approved' THEN now() ELSE NULL END) ON CONFLICT(user_id) DO UPDATE SET role=EXCLUDED.role,status=EXCLUDED.status,staff_id=EXCLUDED.staff_id,athlete_id=EXCLUDED.athlete_id,approved_by=CASE WHEN EXCLUDED.status='approved' THEN EXCLUDED.approved_by ELSE app_users.approved_by END,approved_at=CASE WHEN EXCLUDED.status='approved' THEN COALESCE(app_users.approved_at,now()) ELSE app_users.approved_at END RETURNING user_id,role,status,staff_id,athlete_id,approved_at",[body.user_id,role,body.status,staffId,athleteId,userId]);
+        const saved=await sql.query("INSERT INTO public.app_users(user_id,role,status,staff_id,athlete_id,read_only,approved_by,approved_at) VALUES($1::uuid,$2,$3,$4::uuid,$5::uuid,$6,$7::uuid,CASE WHEN $3='approved' THEN now() ELSE NULL END) ON CONFLICT(user_id) DO UPDATE SET role=EXCLUDED.role,status=EXCLUDED.status,staff_id=EXCLUDED.staff_id,athlete_id=EXCLUDED.athlete_id,read_only=EXCLUDED.read_only,approved_by=CASE WHEN EXCLUDED.status='approved' THEN EXCLUDED.approved_by ELSE app_users.approved_by END,approved_at=CASE WHEN EXCLUDED.status='approved' THEN COALESCE(app_users.approved_at,now()) ELSE app_users.approved_at END RETURNING user_id,role,status,staff_id,athlete_id,read_only,approved_at",[body.user_id,role,body.status,staffId,athleteId,Boolean(body.read_only),userId]);
         return json(saved[0]);
       }
       return json({error:"Método não permitido."},405);
