@@ -44,7 +44,7 @@ const baseFields: Record<ModuleKey, Field[]> = {
     {key:"registration_exempt",label:"Isento de inscrição?",type:"select",options:[{value:"true",label:"Sim"},{value:"false",label:"Não"}]},
     {key:"monthly_exempt",label:"Isento de mensalidades?",type:"select",options:[{value:"true",label:"Sim"},{value:"false",label:"Não"}]},
     {key:"exemption_reason",label:"Motivo da isenção",type:"textarea"},
-    {key:"team_role",label:"Papel na equipa",type:"select",options:[{value:"none",label:"—"},{value:"captain",label:"Capitão"},{value:"vice_captain",label:"Sub-capitão"},{value:"sports_agent",label:"Agente desportivo"}]},
+    {key:"team_role",label:"Papel na equipa",type:"select",options:[{value:"captain",label:"Capitão"},{value:"vice_captain",label:"Sub-capitão"},{value:"sports_agent",label:"Agente desportivo"}]},
     {key:"jersey_number",label:"Número da camisola",type:"number"},
     {key:"availability",label:"Disponibilidade para jogos",type:"select",options:[{value:"available",label:"Disponível"},{value:"unavailable",label:"Indisponível"}]},{key:"availability_reason",label:"Justificação da indisponibilidade",type:"text",placeholder:"Indica o motivo (opcional)"},
     {key:"notes",label:"Observações",type:"textarea"},
@@ -421,7 +421,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="Template_Atletas_Powertogether.xlsx";link.click();URL.revokeObjectURL(url);
   }
   async function save(event:FormEvent){event.preventDefault();if(!current)return;setSaving(true);setError("");const payload:Record<string,unknown>={};
-    fields.forEach(f=>{if(f.type==="file")return;const v=form[f.key]??"";payload[f.key]=f.type==="number"?(v===""?null:Number(v)):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?(v==="true"):(v===""?null:v);});
+    fields.forEach(f=>{if(f.type==="file")return;const v=form[f.key]??"";if(f.key==="team_role"&&v==="")return;payload[f.key]=f.type==="number"?(v===""?null:Number(v)):f.key==="monthly_enabled"||f.key==="registration_exempt"||f.key==="monthly_exempt"?(v==="true"):(v===""?null:v);});
     if(active==="athletes"&&sportsDirector){
       const birthYear=Number(String(payload.birth_date||"").slice(0,4));
       const inScope=Boolean(payload.birth_date)&&directorBirthRanges.some(scope=>birthYear>=Math.min(Number(scope.min_birth_year),Number(scope.max_birth_year))&&birthYear<=Math.max(Number(scope.min_birth_year),Number(scope.max_birth_year)));
