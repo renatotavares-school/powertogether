@@ -356,7 +356,8 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   const filteredFinanceAthletes=(finance.athletes||[]).filter((row:Row)=>String(row.athlete_name||"").toLocaleLowerCase("pt-PT").includes(financeSearch.toLocaleLowerCase("pt-PT")));
   const recentPaymentsTotal=(finance.payments||[]).reduce((sum,p)=>sum+Number(p.amount||0),0);
   const recentPaymentsPageCount=Math.max(1,Math.ceil((finance.payments||[]).length/10));
-  const recentPayments=(finance.payments||[]).slice((recentPaymentsPage-1)*10,recentPaymentsPage*10);
+  const sortedRecentPayments=[...(finance.payments||[])].sort((a,b)=>{const dateA=String(a.paid_at||"").slice(0,10);const dateB=String(b.paid_at||"").slice(0,10);if(dateA!==dateB)return dateB.localeCompare(dateA);return String(b.created_at||"").localeCompare(String(a.created_at||""));});
+  const recentPayments=sortedRecentPayments.slice((recentPaymentsPage-1)*10,recentPaymentsPage*10);
   const monthlyOptions=paymentTarget?accountCharges(paymentTarget).filter(x=>x.charge_type==="monthly"&&Number(x.balance)>0.001):[];
   const selectedMonthTotal=monthlyOptions.filter(x=>selectedMonths.includes(String(x.id))).reduce((n,x)=>n+Number(x.balance),0);
   const selectedEquipmentCharge=paymentTarget?accountCharges(paymentTarget).find(x=>x.charge_type===paymentType&&Number(x.balance)>0.001):undefined;
