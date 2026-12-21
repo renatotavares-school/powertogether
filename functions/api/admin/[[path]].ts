@@ -868,6 +868,6 @@ export const onRequest = async ({request,env}:Context) => {
     const message=error instanceof Error?error.message:"Erro inesperado.";
     if (message.includes("duplicate key")) return json({error:resource==="registrations"?"Este atleta já tem uma inscrição nesta época.":"Esta associação já existe."},409);
     if (message.includes("foreign key")) return json({error:"Não é possível concluir a operação: confirma se o escalão está ativo na época selecionada ou se existem registos associados."},409);
-    return json({error:"Ocorreu um erro ao processar o pedido."},500);
+    return json({error:`Ocorreu um erro ao processar o pedido: ${message}`},500);
   }
 };
