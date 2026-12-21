@@ -22,7 +22,7 @@ export default function App() {
   const [resetNotice, setResetNotice] = useState("");
   const [registerMode,setRegisterMode]=useState(false);
   const [registerPhone,setRegisterPhone]=useState("");
-  const [profile,setProfile]=useState<{role:string;status:string;hasAthlete?:boolean;hasStaff?:boolean}|null>(null);
+  const [profile,setProfile]=useState<{role:string;status:string;hasAthlete?:boolean;hasStaff?:boolean;read_only?:boolean}|null>(null);
   const [activeArea,setActiveArea]=useState<"admin"|"athlete"|null>(null);
   const [profileLoading,setProfileLoading]=useState(false);
 
@@ -250,7 +250,7 @@ export default function App() {
     const hasAthlete = Boolean(profile.hasAthlete);
     if (hasAdmin && hasAthlete && !activeArea) return <main className="login-shell"><section className="form-panel" style={{width:"100%",minHeight:"100vh",justifyContent:"center"}}><div className="login-card"><div className="welcome-icon"><ShieldCheck size={21}/></div><p className="section-kicker">POWERTOGETHER</p><h2>Como pretendes entrar?</h2><p className="intro">Esta conta tem acesso de administrador e atleta. Escolhe a área que pretendes consultar.</p><button className="submit-button" type="button" onClick={()=>setActiveArea("admin")}>Entrar como Administrador <span>→</span></button><button className="submit-button" type="button" style={{marginTop:12}} onClick={()=>setActiveArea("athlete")}>Entrar como Atleta <span>→</span></button><button className="text-button" type="button" onClick={handleSignOut}>Terminar sessão</button></div></section></main>;
     if (activeArea === "athlete") return <main className="loading-screen"><h2>Área de Atleta</h2><p>A tua conta está associada ao registo de atleta. A área de atleta ainda está em desenvolvimento.</p>{hasAdmin&&<button className="submit-button" onClick={()=>setActiveArea("admin")}>Voltar à Administração</button>}<button className="text-button" onClick={handleSignOut}>Terminar sessão</button></main>;
-    if (profile.role === "sports_director") return <AdminPortal token={accessToken} userName={session.user.name || "Utilizador"} userEmail={session.user.email} onSignOut={handleSignOut} sportsDirector={true} />;
+    if (profile.role === "sports_director") return <AdminPortal token={accessToken} userName={session.user.name || "Utilizador"} userEmail={session.user.email} onSignOut={handleSignOut} sportsDirector={true} readOnly={Boolean(profile.read_only)} />;
     if (profile.role === "director_general") return <AdminPortal token={accessToken} userName={session.user.name || "Utilizador"} userEmail={session.user.email} onSignOut={handleSignOut} financeOnly={true} />;
     if (profile.role === "treasurer") return <AdminPortal token={accessToken} userName={session.user.name || "Tesoureiro"} userEmail={session.user.email} onSignOut={handleSignOut} financeOnly={true} treasurer={true} />;
     if (profile.role === "coach") return <AdminPortal token={accessToken} userName={session.user.name || "Treinador"} userEmail={session.user.email} onSignOut={handleSignOut} coach={true} />;
