@@ -65,7 +65,7 @@ export const onRequest = async ({request,env}:Context) => {
     // Read-only reference data needed by the registrations workflow.
   } else if(isSportsDirector && directorRegistrationResources.includes(resource) && (request.method==="GET" || (["registrations","documents"].includes(resource) && ["POST","PUT"].includes(request.method)) || (resource==="document-upload-url" && request.method==="POST"))) {
     // Registration and document operations are validated against the assigned scope below.
-  } else if(account.role!=="admin" && !(((((resource==="registrations" || resource==="season-age-groups") && request.method==="GET" && ["director_general","coach"].includes(String(account.role))) || (["competitions","competition-games"].includes(resource) && ["GET","PUT"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))) || (resource==="competition-game-callup" && ["GET","PUT"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))))))) {
+  } else if(account.role!=="admin" && !(((((resource==="registrations" || resource==="season-age-groups") && request.method==="GET" && ["director_general","coach"].includes(String(account.role))) || (["competitions","competition-games"].includes(resource) && ["GET","PUT"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))) || (resource==="competition-game-sheet" && request.method==="GET" && ["coach","sports_director"].includes(String(account.role))) || (resource==="competition-game-callup" && ["GET","PUT"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))))))) {
     return json({error:"Não tens permissões de administrador."},403);
   }
   if(resource==="email-settings"){
@@ -361,6 +361,8 @@ export const onRequest = async ({request,env}:Context) => {
     if(resource==="competition-games" && ["PUT"].includes(request.method) && !canManageGames)return json({error:"Não tens permissões para editar jogos."},403);
     if(resource==="competition-games" && ["POST","DELETE"].includes(request.method) && account.role!=="admin")return json({error:"Apenas o administrador pode criar ou eliminar jogos."},403);
     if(resource==="competition-game-callup" && !canManageGames)return json({error:"Não tens permissões para gerir convocatórias."},403);
+    if(resource==="competition-game-sheet" && request.method!=="GET")return json({error:"Método não permitido."},405);
+    if(resource==="competition-game-sheet" && !canManageGames)return json({error:"Não tens permissões para consultar fichas de jogo."},403);
     try{
       if(resource==="competition-game-sheet"){
         if(request.method!=="GET")return json({error:"Método não permitido."},405);
