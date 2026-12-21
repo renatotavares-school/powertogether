@@ -270,3 +270,12 @@
 .email-test-success{border-color:#cfe7d7;background:#f3faf5;color:#28633b}
 .email-test-error{border-color:#f1cbc8;background:#fff4f3;color:#a33d37}
 @media(max-width:600px){.email-settings-actions{align-items:stretch}.email-settings-actions .finance-heading-actions{width:100%;flex-direction:column}.email-settings-actions .finance-heading-actions button{width:100%}.email-settings-status{text-align:left}}
+
+
+/* Notificação de valores em dívida na conta corrente */
+.debt-notice-toolbar{display:flex;justify-content:flex-end;align-items:center;margin:0 0 10px}
+.debt-notice-toolbar .admin-secondary{display:inline-flex;align-items:center;gap:8px}
+.debt-notice-modal{display:flex;flex-direction:column;gap:14px}
+.debt-notice-modal .admin-modal-heading{margin-bottom:2px}
+.debt-notice-modal .admin-field textarea{min-height:230px;line-height:1.55;white-space:pre-wrap}
+.debt-notice-modal .admin-modal-actions{margin-top:4px}
