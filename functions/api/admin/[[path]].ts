@@ -362,6 +362,19 @@ export const onRequest = async ({request,env}:Context) => {
     if(resource==="competition-games" && ["POST","DELETE"].includes(request.method) && account.role!=="admin")return json({error:"Apenas o administrador pode criar ou eliminar jogos."},403);
     if(resource==="competition-game-callup" && !canManageGames)return json({error:"Não tens permissões para gerir convocatórias."},403);
     try{
+      if(resource==="competition-game-sheet"){
+        if(request.method!=="GET")return json({error:"Método não permitido."},405);
+        const gameId=url.searchParams.get("game_id")||id;
+        if(!gameId)return json({error:"Indica o jogo."},400);
+        const rows=await sql.query("SELECT cg.*,c.organizer,c.name AS competition_name,s.name AS season_name,g.name AS age_group_name,sag.head_coach_id,sag.assistant_coach_id,sag.sports_director_id,sag.deputy_sports_director_id FROM public.competition_games cg JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id WHERE cg.id=$1::uuid",[gameId]);
+        if(!rows.length)return json({error:"Jogo não encontrado."},404);
+        const game=rows[0];
+        const athletes=await sql.query("SELECT a.full_name,a.inatel_number,ar.jersey_number,ar.team_role FROM public.competition_game_callups cgc JOIN public.athletes a ON a.id=cgc.athlete_id JOIN public.athlete_registrations ar ON ar.athlete_id=a.id JOIN public.competition_games cg ON cg.id=cgc.game_id JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id AND sag.season_id=ar.season_id AND sag.age_group_id=ar.age_group_id WHERE cgc.game_id=$1::uuid AND cgc.selected=true ORDER BY a.full_name",[gameId]);
+        const staffIds=[game.head_coach_id,game.assistant_coach_id,game.sports_director_id,game.deputy_sports_director_id];
+        const staffRows=staffIds.filter(Boolean).length?await sql.query("SELECT id,first_name,last_name,inatel_number FROM public.staff WHERE id=ANY($1::uuid[])",[staffIds.filter(Boolean)]):[];
+        const staffMap=new Map(staffRows.map((x:Record<string,unknown>)=>[String(x.id),x]));
+        return json({game,athletes,agents:staffIds.map((id:unknown)=>id?staffMap.get(String(id))||null:null)});
+      }
       if(resource==="competition-game-callup"){
         const gameId=url.searchParams.get("game_id")||id;
         if(!gameId)return json({error:"Indica o jogo."},400);
@@ -413,7 +426,7 @@ export const onRequest = async ({request,env}:Context) => {
         if(request.method==="GET"){
           const competitionId=url.searchParams.get("competition_id");
           if(!competitionId)return json({error:"Indica a competição."},400);
-          const rows=await sql.query("SELECT * FROM public.competition_games WHERE competition_id=$1::uuid ORDER BY scheduled_at,id",[competitionId]);
+          const rows=await sql.query("SELECT cg.*,(EXISTS(SELECT 1 FROM public.competition_game_callups cgc WHERE cgc.game_id=cg.id AND cgc.selected=true)) AS callup_saved FROM public.competition_games cg WHERE cg.competition_id=$1::uuid ORDER BY cg.scheduled_at,cg.id",[competitionId]);
           return json(rows);
         }
         if(request.method==="POST"){
