@@ -62,7 +62,7 @@ export const onRequest = async ({request,env}:Context) => {
     // Photo management is part of editing an athlete record.
   } else if(isSportsDirector && directorReadOnlyResources.includes(resource) && request.method==="GET") {
     // Read-only reference data needed by the registrations workflow.
-  } else if(isSportsDirector && directorRegistrationResources.includes(resource) && (request.method==="GET" || (["registrations","documents"].includes(resource) && ["POST","PUT"].includes(request.method)))) {
+  } else if(isSportsDirector && directorRegistrationResources.includes(resource) && (request.method==="GET" || (["registrations","documents"].includes(resource) && ["POST","PUT"].includes(request.method)) || (resource==="document-upload-url" && request.method==="POST"))) {
     // Registration and document operations are validated against the assigned scope below.
   } else if(account.role!=="admin" && !(resource==="registrations" && request.method==="GET" && ["director_general","coach"].includes(String(account.role)))) {
     return json({error:"Não tens permissões de administrador."},403);
