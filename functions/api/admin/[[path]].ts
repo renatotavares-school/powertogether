@@ -56,8 +56,8 @@ export const onRequest = async ({request,env}:Context) => {
     if(account.role!=="admin")return json({error:"Apenas o administrador pode configurar o serviço de email."},403);
     try{
       if(request.method==="GET"){
-        const rows=await sql.query("SELECT smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,updated_at,(smtp_password_encrypted IS NOT NULL) AS password_configured FROM public.email_settings WHERE id=1");
-        return json(rows[0]||{smtp_host:"smtp.gmail.com",smtp_port:587,smtp_security:"starttls",sender_name:"Powertogether",sender_email:"",smtp_username:"",password_configured:false});
+        const rows=await sql.query("SELECT smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,payment_disclaimer,updated_at,(smtp_password_encrypted IS NOT NULL) AS password_configured FROM public.email_settings WHERE id=1");
+        return json(rows[0]||{smtp_host:"smtp.gmail.com",smtp_port:587,smtp_security:"starttls",sender_name:"Powertogether",sender_email:"",smtp_username:"",payment_disclaimer:"Esta é uma mensagem automática enviada pelo Powertogether. Se já efetuou o pagamento dos valores indicados, agradecemos que desconsidere esta notificação e, se possível, nos envie o respetivo comprovativo. Para qualquer esclarecimento, contacte a direção do clube.",password_configured:false});
       }
       if(request.method==="POST"){
         const rows=await sql.query("SELECT smtp_host,smtp_port,smtp_security,smtp_username,smtp_password_encrypted FROM public.email_settings WHERE id=1");
@@ -123,6 +123,14 @@ export const onRequest = async ({request,env}:Context) => {
           return json({success:true,message:"Autenticação SMTP efetuada com sucesso."});
 
         }catch(error){if(socket){try{await socket.close();}catch{}}const detail=error instanceof Error?error.message:"Erro desconhecido.";return json({error:"Falha na fase "+stage+": "+detail},502);}
+      }
+      if(request.method==="PATCH"){
+        const body=await request.json() as {payment_disclaimer?:string};
+        const disclaimer=String(body.payment_disclaimer??"").trim();
+        if(disclaimer.length>5000)return json({error:"O disclaimer não pode exceder 5.000 caracteres."},400);
+        const saved=await sql.query("UPDATE public.email_settings SET payment_disclaimer=$1,updated_by=$2::uuid,updated_at=now() WHERE id=1 RETURNING payment_disclaimer",[disclaimer,userId]);
+        if(!saved.length)return json({error:"Configura primeiro o servidor SMTP para criar as configurações de email."},400);
+        return json(saved[0]);
       }
       if(request.method==="PUT"){
         const body=await request.json() as {smtp_host?:string;smtp_port?:number;smtp_security?:string;sender_name?:string;sender_email?:string;smtp_username?:string;smtp_password?:string};
@@ -230,7 +238,7 @@ export const onRequest = async ({request,env}:Context) => {
           const allowed=[String(target[0].guardian_email||"").trim().toLowerCase(),String(target[0].email||"").trim().toLowerCase()].filter(Boolean);
           const recipient=String(notice.recipient).trim().toLowerCase();
           if(!allowed.includes(recipient))return json({error:"O destinatário não corresponde ao email do atleta ou encarregado de educação registado."},400);
-          const settings=await sql.query("SELECT smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,smtp_password_encrypted FROM public.email_settings WHERE id=1");
+          const settings=await sql.query("SELECT smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,smtp_password_encrypted,payment_disclaimer FROM public.email_settings WHERE id=1");
           if(!settings.length||!settings[0].smtp_password_encrypted)return json({error:"Configura primeiro as credenciais SMTP."},400);
           if(!env.SMTP_ENCRYPTION_KEY)return json({error:"O secret SMTP_ENCRYPTION_KEY não está configurado no Cloudflare."},503);
           const cfg=settings[0];let socket:ReturnType<typeof connect>|undefined;let stage="desencriptação das credenciais";
@@ -250,7 +258,8 @@ export const onRequest = async ({request,env}:Context) => {
             stage="autenticação Gmail";expect(await send("AUTH LOGIN"),[334]);expect(await send(btoa(String(cfg.smtp_username))),[334]);expect(await send(btoa(password)),[235]);
             stage="preparação do email";expect(await send("MAIL FROM:<"+String(cfg.sender_email)+">"),[250]);expect(await send("RCPT TO:<"+recipient+">"),[250]);expect(await send("DATA"),[354]);
             const encodedSubject="=?UTF-8?B?"+btoa(unescape(encodeURIComponent(String(notice.subject))))+"?=";
-            const encodedBody=btoa(unescape(encodeURIComponent(String(notice.message)))).match(/.{1,76}/g)?.join("\r\n")||"";
+            const finalMessage=String(notice.message).trim()+(String(cfg.payment_disclaimer||"").trim()?"\n\n"+String(cfg.payment_disclaimer).trim():"");
+            const encodedBody=btoa(unescape(encodeURIComponent(finalMessage))).match(/.{1,76}/g)?.join("\r\n")||"";
             const fromName="=?UTF-8?B?"+btoa(unescape(encodeURIComponent(String(cfg.sender_name))))+"?=";
             const mail=["From: "+fromName+" <"+String(cfg.sender_email)+">","To: <"+recipient+">","Subject: "+encodedSubject,"MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","","",encodedBody].join("\r\n").replace(/\r?\n\./g,"\r\n..");
             expect(await send(mail+"\r\n."),[250]);stage="encerramento";try{await send("QUIT");}catch{}await reader.cancel().catch(()=>{});await writer.close().catch(()=>{});await socket.close();
