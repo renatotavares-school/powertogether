@@ -304,7 +304,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       const data=await request("finance?season_age_group_id="+encodeURIComponent(financeAssociation));
       const workbook=new ExcelJS.Workbook();workbook.creator="Powertogether";workbook.created=new Date();
       const summary=workbook.addWorksheet("Resumo"),detail=workbook.addWorksheet("Cobranças vencidas"),paymentsSheet=workbook.addWorksheet("Pagamentos"),paymentMap=workbook.addWorksheet("Mapa de pagamentos");
-      const chargeRows:Record<string,unknown>[]=[];const paymentRows:Record<string,unknown>[]=[];
+      const chargeRows:Record<string,unknown>[]=[];const paymentRows:Record<string,unknown>[]=[];const exportedPaymentTotals=new Set<string>();
       const athletes=(data.athletes||[]) as Row[];
       const monthlyCharges=athletes.flatMap(athlete=>((athlete.charges||[]) as Row[]).filter(charge=>charge.charge_type==="monthly"&&!["cancelled","waived"].includes(String(charge.status))));
       const months=[...new Set(monthlyCharges.map(charge=>String(charge.reference_month||"").slice(0,7)).filter(Boolean))].sort();
@@ -314,7 +314,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
           if(["cancelled","waived"].includes(String(charge.status)))continue;
           const paid=Number(charge.amount_paid||0),amount=Number(charge.amount||0),balance=Math.max(0,amount-paid);
           const base={atleta:String(athlete.athlete_name||""),epoca:String(athlete.season_name||association.season_name||""),escalao:String(athlete.age_group_name||association.age_group_name||""),tipo:String(charge.charge_type||""),referencia:String(charge.description||charge.reference_month||""),vencimento:dueDate,valor:amount,pago:paid,divida:balance,estado:balance<=0.009?"Pago":paid>0?"Parcial":"Em dívida"};
-          for(const payment of ((charge.payments||[]) as Row[]))paymentRows.push({data:payment.paid_at?String(payment.paid_at).slice(0,10):"",atleta:base.atleta,epoca:base.epoca,escalao:base.escalao,tipo:base.tipo,referencia:base.referencia,vencimento:dueDate,estado_cobranca:dueDate&&dueDate>new Date().toISOString().slice(0,10)?"Ainda não vencida":"Vencida",metodo:String(payment.method||""),referencia_pagamento:String(payment.reference||""),valor_alocado:Number(payment.amount||0),valor_total_pagamento:Number(payment.payment_amount||0),observacoes:String(payment.notes||"")});
+          for(const payment of ((charge.payments||[]) as Row[])){const paymentKey=String(payment.payment_id||payment.id||[athlete.id,payment.paid_at,payment.method,payment.reference,payment.payment_amount].join("|"));const showPaymentTotal=!exportedPaymentTotals.has(paymentKey);exportedPaymentTotals.add(paymentKey);paymentRows.push({data:payment.paid_at?String(payment.paid_at).slice(0,10):"",atleta:base.atleta,epoca:base.epoca,escalao:base.escalao,tipo:base.tipo,referencia:base.referencia,vencimento:dueDate,estado_cobranca:dueDate&&dueDate>new Date().toISOString().slice(0,10)?"Ainda não vencida":"Vencida",metodo:String(payment.method||""),referencia_pagamento:String(payment.reference||""),valor_alocado:Number(payment.amount||0),valor_total_pagamento:showPaymentTotal?Number(payment.payment_amount||0):null,observacoes:String(payment.notes||"")});}
           if(!dueDate||dueDate>new Date().toISOString().slice(0,10))continue;
           chargeRows.push(base);
         }
