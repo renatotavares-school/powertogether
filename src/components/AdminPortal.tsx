@@ -345,10 +345,20 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       const sortedAthletes=[...athletes].sort((a,b)=>String(a.athlete_name||"").localeCompare(String(b.athlete_name||""),"pt"));
       for(const athlete of sortedAthletes){
         const row=paymentMap.addRow([String(athlete.athlete_name||"")]);
-        const charges=((athlete.charges||[]) as Row[]).filter(charge=>!["cancelled","waived"].includes(String(charge.status)));
+        const allCharges=(athlete.charges||[]) as Row[];
+        const charges=allCharges.filter(charge=>!["cancelled","waived"].includes(String(charge.status)));
         otherPaymentTypes.forEach((item,index)=>{
           const matching=charges.filter(charge=>String(charge.charge_type||"")===item.key);
+          const waived=allCharges.some(charge=>String(charge.charge_type||"")===item.key&&String(charge.status)==="waived");
+          const exempt=(item.key==="registration"&&Boolean(athlete.registration_exempt))||waived;
           const col=2+index*3;
+          if(exempt){
+            paymentMap.mergeCells(row.number,col,row.number,col+2);
+            row.getCell(col).value="Isento";
+            row.getCell(col).alignment={horizontal:"center",vertical:"middle"};
+            row.getCell(col).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFDDEBF7"}};
+            return;
+          }
           const amount=matching.reduce((sum,charge)=>sum+Number(charge.amount||0),0);
           const paid=matching.reduce((sum,charge)=>sum+Number(charge.amount_paid||0),0);
           const methods=[...new Set(matching.flatMap(charge=>((charge.payments||[]) as Row[]).map(payment=>String(payment.method||"").replace(/^bank_transfer$/i,"TB"))).filter(Boolean))];
