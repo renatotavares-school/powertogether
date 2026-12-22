@@ -15,7 +15,7 @@ const resources = {
   seasons: { table: "seasons", columns: ["name","start_date","end_date","status"], required: ["name","start_date","end_date"] },
   "age-groups": { table: "age_groups", columns: ["name","min_birth_year","max_birth_year","description"], required: ["name"] },
   athletes: { table: "athletes", columns: ["full_name","birth_date","gender","license_number","inatel_number","email","phone","guardian_name","guardian_email","guardian_phone","status","notes","photo_key"], required: ["full_name"] },
-  staff: { table: "staff", columns: ["first_name","last_name","role_title","email","phone","inatel_number","season_id","status","notes"], required: ["first_name","last_name","role_title"] },
+  staff: { table: "staff", columns: ["first_name","last_name","role_title","email","phone","inatel_number","season_id","status","notes","photo_key"], required: ["first_name","last_name","role_title"] },
   "season-age-groups": { table: "season_age_groups", columns: ["season_id","age_group_id","head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id","registration_fee","monthly_fee","monthly_enabled","billing_start_month","billing_end_month"], required: ["season_id","age_group_id"] },
   registrations: { table: "athlete_registrations", columns: ["athlete_id","season_id","age_group_id","registration_date","cancellation_date","status","registration_exempt","monthly_exempt","exemption_reason","team_role","jersey_number","availability","availability_reason","notes"], required: ["athlete_id","season_id","age_group_id"] },
   "document-types": { table: "required_documents", columns: ["name","description","is_required","requires_expiry","active"], required: ["name"] },
@@ -726,7 +726,7 @@ export const onRequest = async ({request,env}:Context) => {
       return json({available_athletes:Number(available[0]?.available_athletes||0),next_game:next[0]||null,days_until_next_game:days});
     }catch(error){return json({error:error instanceof Error?error.message:"Não foi possível carregar o dashboard do treinador."},500);}
   }
-  if (!config && !["document-upload-url","document-download","athlete-photo-upload-url","athlete-photo-download","finance-payment-upload-url","finance-payment-download","athlete-import","access-requests","director-scope"].includes(resource)) return json({error:"Recurso não encontrado."},404);
+  if (!config && !["document-upload-url","document-download","athlete-photo-upload-url","athlete-photo-download","staff-photo-upload-url","staff-photo-download","finance-payment-upload-url","finance-payment-download","athlete-import","access-requests","director-scope"].includes(resource)) return json({error:"Recurso não encontrado."},404);
 
   try {
     if(resource==="athlete-import"&&request.method==="POST"){
@@ -774,6 +774,29 @@ export const onRequest = async ({request,env}:Context) => {
         created.push(result[0]);
       }
       return json({created:created.length,updated:updated.length,errors,athletes:[...created,...updated]},errors.length?207:201);
+    }
+    if(resource==="staff-photo-upload-url"&&request.method==="POST"){
+      if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de fotografias não está configurado."},503);
+      await sql.query("ALTER TABLE public.staff ADD COLUMN IF NOT EXISTS photo_key text");
+      const body=await request.json() as {staff_id?:string;file_name?:string;content_type?:string};
+      if(!body.staff_id||!body.file_name||!body.content_type)return json({error:"Faltam dados da fotografia."},400);
+      if(!["image/jpeg","image/png","image/webp"].includes(body.content_type))return json({error:"Formato de fotografia não permitido."},400);
+      const found=await sql.query("SELECT id FROM public.staff WHERE id=$1::uuid",[body.staff_id]);if(!found.length)return json({error:"Elemento do staff não encontrado."},404);
+      const safeName=body.file_name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);
+      const key=`staff-photos/${body.staff_id}/${crypto.randomUUID()}-${safeName}`;
+      const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+      const upload_url=await getSignedUrl(s3,new PutObjectCommand({Bucket:"powertogether-documents",Key:key,ContentType:body.content_type}),{expiresIn:300});
+      return json({upload_url,file_key:key,headers:{"Content-Type":body.content_type}});
+    }
+    if(resource==="staff-photo-download"&&request.method==="GET"){
+      if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de fotografias não está configurado."},503);
+      await sql.query("ALTER TABLE public.staff ADD COLUMN IF NOT EXISTS photo_key text");
+      if(!id)return json({error:"Identificador em falta."},400);
+      const found=await sql.query("SELECT photo_key FROM public.staff WHERE id=$1::uuid",[id]);
+      if(!found.length||!found[0].photo_key)return json({error:"Fotografia não encontrada."},404);
+      const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+      const download_url=await getSignedUrl(s3,new GetObjectCommand({Bucket:"powertogether-documents",Key:String(found[0].photo_key)}),{expiresIn:300});
+      return Response.redirect(download_url,302);
     }
     if(resource==="athlete-photo-upload-url"&&request.method==="POST"){
       if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de fotografias não está configurado."},503);
