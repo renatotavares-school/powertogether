@@ -452,3 +452,22 @@
 .equipment-image-viewer-backdrop{z-index:10050}
 .equipment-image-viewer{width:min(720px,92vw);max-width:720px}
 .equipment-image-viewer>img{display:block;width:100%;max-height:68vh;object-fit:contain;background:#f7f9fc;border-radius:10px;margin:12px auto}
+
+
+/* Better use of horizontal space in equipment order lines */
+.equipment-order-lines{width:100%;min-width:0;table-layout:fixed}
+.equipment-order-lines th:nth-child(1),.equipment-order-lines td:nth-child(1){width:25%;min-width:0}
+.equipment-order-lines th:nth-child(2),.equipment-order-lines td:nth-child(2){width:136px;min-width:136px}
+.equipment-order-lines th:nth-child(3),.equipment-order-lines td:nth-child(3){width:64px;min-width:64px}
+.equipment-order-lines th:nth-child(4),.equipment-order-lines td:nth-child(4){width:64px;min-width:64px}
+.equipment-order-lines th:nth-child(5),.equipment-order-lines td:nth-child(5){width:32%;min-width:0}
+.equipment-order-lines th:nth-child(6),.equipment-order-lines td:nth-child(6){width:120px;min-width:120px}
+.equipment-order-lines th:nth-child(7),.equipment-order-lines td:nth-child(7){width:42px;min-width:42px}
+.equipment-order-lines td:nth-child(1) select{width:100%;min-width:0}
+.equipment-order-lines td:nth-child(3) select{width:100%;min-width:0;padding-left:5px;padding-right:18px}
+.equipment-order-lines td:nth-child(4) .equipment-line-quantity{width:100%;min-width:0;max-width:none;padding-left:7px;padding-right:5px}
+.equipment-order-lines td:nth-child(5) .equipment-line-personalization{width:100%;min-width:0;gap:12px}
+.equipment-order-lines td:nth-child(5) .equipment-line-personalization label{min-width:0;flex:1 1 0}
+.equipment-order-lines td:nth-child(5) .equipment-line-personalization input{width:100%;min-width:0}
+.equipment-order-lines th,.equipment-order-lines td{overflow-wrap:anywhere}
+@media(max-width:900px){.equipment-order-lines{min-width:850px}}
