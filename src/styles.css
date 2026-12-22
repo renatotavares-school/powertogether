@@ -478,3 +478,9 @@
 .equipment-detail-personalization>div+div{margin-top:3px}
 .equipment-detail-personalization span{color:#7b8794}
 .equipment-order-detail-items .equipment-detail-personalization{min-width:110px;max-width:150px}
+
+
+/* Equipment order detail popup: slightly wider with compact price columns */
+.equipment-order-detail-modal{width:min(740px,100%)}
+.equipment-order-detail-items th:nth-child(6),.equipment-order-detail-items td:nth-child(6){width:92px;max-width:92px;padding-left:9px;padding-right:9px}
+.equipment-order-detail-items th:nth-child(7),.equipment-order-detail-items td:nth-child(7){width:82px;max-width:82px;padding-left:9px;padding-right:9px}
