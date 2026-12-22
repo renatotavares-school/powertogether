@@ -423,3 +423,14 @@
 .equipment-orders-filter-actions>.finance-scope-filters{flex:1 1 auto;gap:10px}
 .equipment-orders-filter-actions .admin-filter{flex:0 1 190px;min-width:130px;max-width:210px}
 .equipment-orders-filter-actions .equipment-orders-toolbar{margin-left:auto}
+
+
+/* Equipment order table refinements */
+.equipment-order-items-cell{max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admin-table td.admin-row-actions{display:table-cell;vertical-align:middle;white-space:nowrap}
+.admin-row-actions{min-width:92px}
+.admin-row-actions button{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin:2px}
+.equipment-order-detail-items th:nth-child(2),.equipment-order-detail-items td:nth-child(2){width:64px;max-width:64px}
+.equipment-order-detail-items th:nth-child(3),.equipment-order-detail-items td:nth-child(3){width:58px;max-width:58px;text-align:center}
+.equipment-purchase-items-cell{min-width:180px;max-width:260px;white-space:normal}
+.equipment-expand-items{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:2px 6px;border:0;background:transparent;color:var(--primary,#2878dc);cursor:pointer;font-size:12px}
