@@ -455,7 +455,7 @@
 
 
 /* Better use of horizontal space in equipment order lines */
-.equipment-order-lines{width:100%;min-width:0;table-layout:fixed}
+.equipment-order-lines{width:calc(100% - 20px);min-width:0;table-layout:fixed}
 .equipment-order-lines th:nth-child(1),.equipment-order-lines td:nth-child(1){width:25%;min-width:0}
 .equipment-order-lines th:nth-child(2),.equipment-order-lines td:nth-child(2){width:136px;min-width:136px}
 .equipment-order-lines th:nth-child(3),.equipment-order-lines td:nth-child(3){width:88px;min-width:88px}
