@@ -471,3 +471,10 @@
 .equipment-order-lines td:nth-child(5) .equipment-line-personalization input{width:100%;min-width:0}
 .equipment-order-lines th,.equipment-order-lines td{overflow-wrap:anywhere}
 @media(max-width:900px){.equipment-order-lines{min-width:850px}}
+
+
+.equipment-detail-personalization{white-space:normal;min-width:120px}
+.equipment-detail-personalization>div{display:block;line-height:1.35;white-space:normal}
+.equipment-detail-personalization>div+div{margin-top:3px}
+.equipment-detail-personalization span{color:#7b8794}
+.equipment-order-detail-items .equipment-detail-personalization{min-width:110px;max-width:150px}
