@@ -114,7 +114,7 @@ export const onRequest=async({request,env}:Context)=>{
       if(request.method==="GET"&&id){
         const head=await sql.query("SELECT * FROM public.equipment_purchase_orders WHERE id=$1::uuid",[id]);
         if(!head.length)return json({error:"Encomenda não encontrada."},404);
-        const requests=await sql.query("SELECT o.id,o.order_number,o.status,o.total_amount,o.created_at,o.satisfied_at,a.full_name AS athlete_name,s.name AS season_name,g.name AS age_group_name,COALESCE(json_agg(json_build_object('item_name',oi.item_name,'reference',ec.sku,'size',oi.size,'quantity',oi.quantity,'unit_price',oi.unit_price,'line_total',oi.line_total,'personalization',oi.personalization) ORDER BY oi.item_name) FILTER(WHERE oi.id IS NOT NULL),'[]'::json) AS items FROM public.equipment_orders o JOIN public.athlete_registrations r ON r.id=o.registration_id JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id LEFT JOIN public.equipment_order_items oi ON oi.order_id=o.id LEFT JOIN public.equipment_catalog ec ON ec.id=oi.catalog_item_id WHERE o.purchase_order_id=$1::uuid GROUP BY o.id,a.full_name,s.name,g.name ORDER BY o.created_at,o.order_number",[id]);
+        const requests=await sql.query("SELECT o.id,o.order_number,o.status,o.total_amount,o.created_at,o.satisfied_at,a.full_name AS athlete_name,s.name AS season_name,g.name AS age_group_name,COALESCE(json_agg(json_build_object('id',oi.id,'item_name',oi.item_name,'reference',ec.sku,'size',oi.size,'quantity',oi.quantity,'received_quantity',oi.received_quantity,'unit_price',oi.unit_price,'line_total',oi.line_total,'personalization',oi.personalization) ORDER BY oi.created_at,oi.id) FILTER(WHERE oi.id IS NOT NULL),'[]'::json) AS items FROM public.equipment_orders o JOIN public.athlete_registrations r ON r.id=o.registration_id JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id LEFT JOIN public.equipment_order_items oi ON oi.order_id=o.id LEFT JOIN public.equipment_catalog ec ON ec.id=oi.catalog_item_id WHERE o.purchase_order_id=$1::uuid GROUP BY o.id,a.full_name,s.name,g.name ORDER BY o.created_at,o.order_number",[id]);
         return json({purchase_order:head[0],orders:requests});
       }
       if(request.method==="POST"){
@@ -131,7 +131,7 @@ export const onRequest=async({request,env}:Context)=>{
         return json({...purchase,request_count:ids.length,order_ids:orderedIds},201);
       }
       if(request.method==="PUT"&&id){
-        const body=await request.json() as {action?:string;order_ids?:string[]};
+        const body=await request.json() as {action?:string;order_ids?:string[];items?:{item_id:string;quantity:number}[]};
         const head=await sql.query("SELECT * FROM public.equipment_purchase_orders WHERE id=$1::uuid FOR UPDATE",[id]);
         if(!head.length)return json({error:"Encomenda não encontrada."},404);
         const purchase=head[0];
@@ -142,15 +142,21 @@ export const onRequest=async({request,env}:Context)=>{
         }
         if(body.action==="receive"){
           if(!["sent","partially_received"].includes(String(purchase.status)))return json({error:"Só é possível registar receções de encomendas enviadas ao fornecedor."},409);
-          const ids=Array.isArray(body.order_ids)?[...new Set(body.order_ids.map(String))]:[];
-          if(!ids.length)return json({error:"Seleciona pelo menos um pedido para dar como satisfeito."},400);
-          const selected=await sql.query("SELECT id FROM public.equipment_orders WHERE purchase_order_id=$1::uuid AND id=ANY($2::uuid[]) AND satisfied_at IS NULL FOR UPDATE",[id,ids]);
-          if(selected.length!==ids.length)return json({error:"Um ou mais pedidos já foram satisfeitos ou não pertencem a esta encomenda."},409);
-          await sql.query("UPDATE public.equipment_orders SET satisfied_at=now(),satisfied_by_user_id=$2::uuid,status='ready',updated_at=now() WHERE id=ANY($1::uuid[])",[ids,userId]);
-          const counts=await sql.query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE satisfied_at IS NOT NULL)::int AS satisfied FROM public.equipment_orders WHERE purchase_order_id=$1::uuid",[id]);
-          const nextStatus=Number(counts[0].satisfied)>=Number(counts[0].total)?"received":"partially_received";
-          const updated=await sql.query("UPDATE public.equipment_purchase_orders SET status=$2,received_at=CASE WHEN $2='received' THEN now() ELSE received_at END,updated_at=now() WHERE id=$1::uuid RETURNING *",[id,nextStatus]);
-          return json({purchase_order:updated[0],total:Number(counts[0].total),satisfied:Number(counts[0].satisfied)});
+          const items=Array.isArray(body.items)?body.items:[];
+          const valid=items.filter(x=>x&&typeof x.item_id==="string"&&Number.isInteger(Number(x.quantity))&&Number(x.quantity)>0);
+          if(!valid.length)return json({error:"Indica as quantidades recebidas por artigo."},400);
+          for(const entry of valid){
+            const rows=await sql.query("SELECT oi.id,oi.order_id,oi.quantity,oi.received_quantity FROM public.equipment_order_items oi JOIN public.equipment_orders o ON o.id=oi.order_id WHERE oi.id=$1::uuid AND o.purchase_order_id=$2::uuid FOR UPDATE",[entry.item_id,id]);
+            if(!rows.length)return json({error:"Um dos artigos não pertence a esta encomenda."},409);
+            const remaining=Number(rows[0].quantity)-Number(rows[0].received_quantity);
+            if(Number(entry.quantity)>remaining)return json({error:"A quantidade recebida excede a quantidade ainda pendente."},409);
+            const updated=await sql.query("UPDATE public.equipment_order_items SET received_quantity=received_quantity+$2,received_at=CASE WHEN received_quantity+$2=quantity THEN now() ELSE received_at END,received_by_user_id=$3::uuid WHERE id=$1::uuid RETURNING id",[entry.item_id,Number(entry.quantity),userId]);
+          }
+          await sql.query("UPDATE public.equipment_orders o SET satisfied_at=CASE WHEN NOT EXISTS(SELECT 1 FROM public.equipment_order_items oi WHERE oi.order_id=o.id AND oi.received_quantity<oi.quantity) THEN COALESCE(o.satisfied_at,now()) ELSE NULL END,satisfied_by_user_id=CASE WHEN NOT EXISTS(SELECT 1 FROM public.equipment_order_items oi WHERE oi.order_id=o.id AND oi.received_quantity<oi.quantity) THEN $2::uuid ELSE NULL END,status=CASE WHEN NOT EXISTS(SELECT 1 FROM public.equipment_order_items oi WHERE oi.order_id=o.id AND oi.received_quantity<oi.quantity) THEN 'ready' ELSE 'ordered' END,updated_at=now() WHERE o.purchase_order_id=$1::uuid",[id,userId]);
+          const counts=await sql.query("SELECT COUNT(*)::int AS total_items,COALESCE(SUM(quantity),0)::int AS total_quantity,COALESCE(SUM(received_quantity),0)::int AS received_quantity,COUNT(*) FILTER(WHERE received_quantity>=quantity)::int AS completed_items FROM public.equipment_order_items oi JOIN public.equipment_orders o ON o.id=oi.order_id WHERE o.purchase_order_id=$1::uuid",[id]);
+          const complete=Number(counts[0].received_quantity)>=Number(counts[0].total_quantity);
+          const updated=await sql.query("UPDATE public.equipment_purchase_orders SET status=$2,received_at=CASE WHEN $2='received' THEN COALESCE(received_at,now()) ELSE NULL END,updated_at=now() WHERE id=$1::uuid RETURNING *",[id,complete?"received":"partially_received"]);
+          return json({purchase_order:updated[0],...counts[0]});
         }
         return json({error:"Ação de encomenda inválida."},400);
       }
