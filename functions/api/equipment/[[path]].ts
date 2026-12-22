@@ -157,7 +157,7 @@ export const onRequest=async({request,env}:Context)=>{
       }
       if(request.method==="PUT"){
         if(!id)return json({error:"Identificador do pedido em falta."},400);
-        const body=await request.json() as {action?:string;status?:string;rejection_reason?:string};
+        const body=await request.json() as {action?:string;status?:string;rejection_reason?:string;cancellation_reason?:string};
         const current=await sql.query("SELECT o.*,r.season_id,r.age_group_id FROM public.equipment_orders o JOIN public.athlete_registrations r ON r.id=o.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE o.id=$1::uuid"+(isDirector?" AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)":""),isDirector?[id,account.staff_id]:[id]);
         if(!current.length)return json({error:"Pedido não encontrado ou fora do teu âmbito."},404);
         const order=current[0];
@@ -170,7 +170,8 @@ export const onRequest=async({request,env}:Context)=>{
         if(body.action==="cancel"){
           if(["ordered","ready"].includes(String(order.status)))return json({error:"O pedido já foi encomendado e não pode ser cancelado."},409);
           if(!["pending","approved"].includes(String(order.status)))return json({error:"Este pedido não pode ser cancelado."},409);
-          const updated=await sql.query("UPDATE public.equipment_orders SET status=$2,updated_at=now() WHERE id=$1::uuid RETURNING *",[id,"cancelled"]);
+          const reason=String(body.cancellation_reason||"").trim();if(!reason)return json({error:"Indica o motivo do cancelamento."},400);
+          const updated=await sql.query("UPDATE public.equipment_orders SET status=$2,cancellation_reason=$3,updated_at=now() WHERE id=$1::uuid RETURNING *",[id,"cancelled",reason]);
           if(updated.length&&order.charge_id)await sql.query("UPDATE public.financial_charges SET status=$2 WHERE id=$1::uuid AND status NOT IN ($3,$4)",[order.charge_id,"cancelled","paid","cancelled"]);
           return updated.length?json(updated[0]):json({error:"Não foi possível cancelar o pedido."},409);
         }
