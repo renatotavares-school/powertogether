@@ -402,7 +402,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       totalsRow.getCell(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFE2EAF2"}};
       // Resumo individual: dívida apenas de cobranças vencidas, conforme a conta corrente.
       athleteSummary.columns=[{header:"Atleta",key:"atleta",width:34},{header:"Valor em dívida (€)",key:"divida",width:20},{header:"Estado",key:"estado",width:22}];
-      const todayForAthleteSummary=new Date().toISOString().slice(0,10);
+      const summaryNow=new Date();const todayForAthleteSummary=`${summaryNow.getFullYear()}-${String(summaryNow.getMonth()+1).padStart(2,"0")}-${String(summaryNow.getDate()).padStart(2,"0")}`;
       const summaryAthletes=[...athletes].sort((a,b)=>String(a.athlete_name||"").localeCompare(String(b.athlete_name||""),"pt"));
       for(const athlete of summaryAthletes){
         const overdueDebt=((athlete.charges||[]) as Row[]).filter(charge=>!["cancelled","waived"].includes(String(charge.status))&&Number(charge.amount||0)-Number(charge.amount_paid||0)>0.001&&String(charge.due_date||"").slice(0,10)!==""&&String(charge.due_date).slice(0,10)<todayForAthleteSummary).reduce((sum,charge)=>sum+Math.max(0,Number(charge.amount||0)-Number(charge.amount_paid||0)),0);
