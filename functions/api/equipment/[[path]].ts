@@ -114,7 +114,7 @@ export const onRequest=async({request,env}:Context)=>{
       if(request.method==="GET"&&id){
         const head=await sql.query("SELECT * FROM public.equipment_purchase_orders WHERE id=$1::uuid",[id]);
         if(!head.length)return json({error:"Encomenda não encontrada."},404);
-        const requests=await sql.query("SELECT o.id,o.order_number,o.status,o.total_amount,o.created_at,o.satisfied_at,a.full_name AS athlete_name,s.name AS season_name,g.name AS age_group_name,COALESCE(json_agg(json_build_object('id',oi.id,'item_name',oi.item_name,'reference',ec.sku,'size',oi.size,'quantity',oi.quantity,'received_quantity',oi.received_quantity,'unit_price',oi.unit_price,'line_total',oi.line_total,'personalization',oi.personalization) ORDER BY oi.created_at,oi.id) FILTER(WHERE oi.id IS NOT NULL),'[]'::json) AS items FROM public.equipment_orders o JOIN public.athlete_registrations r ON r.id=o.registration_id JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id LEFT JOIN public.equipment_order_items oi ON oi.order_id=o.id LEFT JOIN public.equipment_catalog ec ON ec.id=oi.catalog_item_id WHERE o.purchase_order_id=$1::uuid GROUP BY o.id,a.full_name,s.name,g.name ORDER BY o.created_at,o.order_number",[id]);
+        const requests=await sql.query("SELECT o.id,o.order_number,o.status,o.total_amount,o.created_at,o.satisfied_at,a.full_name AS athlete_name,s.name AS season_name,g.name AS age_group_name,COALESCE(json_agg(json_build_object('id',oi.id,'item_name',oi.item_name,'reference',ec.sku,'size',oi.size,'quantity',oi.quantity,'received_quantity',oi.received_quantity,'delivered_quantity',oi.delivered_quantity,'delivered_at',oi.delivered_at,'unit_price',oi.unit_price,'line_total',oi.line_total,'personalization',oi.personalization) ORDER BY oi.created_at,oi.id) FILTER(WHERE oi.id IS NOT NULL),'[]'::json) AS items FROM public.equipment_orders o JOIN public.athlete_registrations r ON r.id=o.registration_id JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id LEFT JOIN public.equipment_order_items oi ON oi.order_id=o.id LEFT JOIN public.equipment_catalog ec ON ec.id=oi.catalog_item_id WHERE o.purchase_order_id=$1::uuid GROUP BY o.id,a.full_name,s.name,g.name ORDER BY o.created_at,o.order_number",[id]);
         return json({purchase_order:head[0],orders:requests});
       }
       if(request.method==="POST"){
@@ -197,7 +197,7 @@ export const onRequest=async({request,env}:Context)=>{
       }
       if(request.method==="PUT"){
         if(!id)return json({error:"Identificador do pedido em falta."},400);
-        const body=await request.json() as {action?:string;status?:string;rejection_reason?:string;cancellation_reason?:string};
+        const body=await request.json() as {action?:string;status?:string;item_ids?:string[];rejection_reason?:string;cancellation_reason?:string};
         const current=await sql.query("SELECT o.*,r.season_id,r.age_group_id,r.athlete_id FROM public.equipment_orders o JOIN public.athlete_registrations r ON r.id=o.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE o.id=$1::uuid"+(isDirector?" AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)":""),isDirector?[id,account.staff_id]:[id]);
         if(!current.length)return json({error:"Pedido não encontrado ou fora do teu âmbito."},404);
         const order=current[0];
@@ -205,8 +205,23 @@ export const onRequest=async({request,env}:Context)=>{
           if(!isAthlete&&role!=="treasurer")return json({error:"Só o atleta associado ao pedido ou o Tesoureiro pode confirmar a entrega."},403);
           if(isAthlete&&String(order.athlete_id||"")!==String(account.athlete_id))return json({error:"Só podes confirmar a entrega dos teus próprios pedidos."},403);
           if(order.status!=="ready")return json({error:"Só é possível confirmar a entrega de pedidos totalmente prontos para entrega."},409);
+          await sql.query("UPDATE public.equipment_order_items SET delivered_quantity=received_quantity,delivered_at=now(),delivered_by_user_id=$2::uuid WHERE order_id=$1::uuid AND received_quantity>delivered_quantity",[id,userId]);
           const updated=await sql.query("UPDATE public.equipment_orders SET status='delivered',delivered_at=now(),delivered_by_user_id=$2::uuid,updated_at=now() WHERE id=$1::uuid AND status='ready' RETURNING *",[id,userId]);
           return updated.length?json(updated[0]):json({error:"O pedido já não está disponível para confirmação de entrega."},409);
+        }
+        if(body.action==="deliver_partial"){
+          if(!isAthlete&&role!=="treasurer")return json({error:"Só o atleta associado ao pedido ou o Tesoureiro pode confirmar a entrega."},403);
+          if(isAthlete&&String(order.athlete_id||"")!==String(account.athlete_id))return json({error:"Só podes confirmar a entrega dos teus próprios pedidos."},403);
+          if(order.status!=="partially_ready")return json({error:"O pedido já não está parcialmente pronto para entrega."},409);
+          const ids=Array.isArray(body.item_ids)?[...new Set(body.item_ids.map(String))]:[];
+          if(!ids.length)return json({error:"Seleciona pelo menos um artigo recebido para confirmar a entrega."},400);
+          const rows=await sql.query("SELECT id,received_quantity,delivered_quantity FROM public.equipment_order_items WHERE order_id=$1::uuid AND id=ANY($2::uuid[]) FOR UPDATE",[id,ids]);
+          if(rows.length!==ids.length||rows.some((x:any)=>Number(x.received_quantity)<=Number(x.delivered_quantity)))return json({error:"Só podes confirmar artigos com quantidades recebidas ainda não entregues."},409);
+          await sql.query("UPDATE public.equipment_order_items SET delivered_quantity=received_quantity,delivered_at=now(),delivered_by_user_id=$3::uuid WHERE order_id=$1::uuid AND id=ANY($2::uuid[])",[id,ids,userId]);
+          const counts=await sql.query("SELECT COUNT(*) FILTER(WHERE delivered_quantity<quantity)::int AS pending FROM public.equipment_order_items WHERE order_id=$1::uuid",[id]);
+          if(Number(counts[0].pending)===0)await sql.query("UPDATE public.equipment_orders SET status='delivered',delivered_at=now(),delivered_by_user_id=$2::uuid,updated_at=now() WHERE id=$1::uuid",[id,userId]);
+          else await sql.query("UPDATE public.equipment_orders SET partially_delivered_at=now(),updated_at=now() WHERE id=$1::uuid",[id]);
+          return json({success:true,delivered_items:ids.length,fully_delivered:Number(counts[0].pending)===0});
         }
         if(body.action==="approve"){
           if(!canApprove)return json({error:"Apenas o Diretor Desportivo, Diretor Geral ou Administrador pode aprovar pedidos."},403);
