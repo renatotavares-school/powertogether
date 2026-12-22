@@ -303,7 +303,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       if(!association)throw new Error("Seleciona uma época e um escalão antes de exportar.");
       const data=await request("finance?season_age_group_id="+encodeURIComponent(financeAssociation));
       const workbook=new ExcelJS.Workbook();workbook.creator="Powertogether";workbook.created=new Date();
-      const summary=workbook.addWorksheet("Resumo"),detail=workbook.addWorksheet("Cobranças vencidas e pagas"),paymentsSheet=workbook.addWorksheet("Pagamentos"),paymentMap=workbook.addWorksheet("Mapa de pagamentos");
+      const summary=workbook.addWorksheet("Resumo"),detail=workbook.addWorksheet("Cobranças vencidas e pagas"),paymentsSheet=workbook.addWorksheet("Pagamentos"),paymentMap=workbook.addWorksheet("Mapa de pagamentos"),athleteSummary=workbook.addWorksheet("Resumo Atleta");
       const chargeRows:Record<string,unknown>[]=[];const paymentRows:Record<string,unknown>[]=[];const paymentAllocationTotals=new Map<string,number>();
       // Total alocado por pagamento, considerando todas as cobranças a que foi distribuído.
       for(const athlete of (data.athletes||[]) as Row[]){for(const charge of ((athlete.charges||[]) as Row[])){for(const payment of ((charge.payments||[]) as Row[])){const key=String(payment.payment_id||payment.id||[athlete.id,payment.paid_at,payment.method,payment.reference,payment.payment_amount].join("|"));paymentAllocationTotals.set(key,(paymentAllocationTotals.get(key)||0)+Number(payment.amount||0));}}}
@@ -400,6 +400,22 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       }
       totalsRow.getCell(1).font={bold:true};
       totalsRow.getCell(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFE2EAF2"}};
+      // Resumo individual: dívida apenas de cobranças vencidas, conforme a conta corrente.
+      athleteSummary.columns=[{header:"Atleta",key:"atleta",width:34},{header:"Valor em dívida (€)",key:"divida",width:20},{header:"Estado",key:"estado",width:22}];
+      const todayForAthleteSummary=new Date().toISOString().slice(0,10);
+      const summaryAthletes=[...athletes].sort((a,b)=>String(a.athlete_name||"").localeCompare(String(b.athlete_name||""),"pt"));
+      for(const athlete of summaryAthletes){
+        const overdueDebt=((athlete.charges||[]) as Row[]).filter(charge=>!["cancelled","waived"].includes(String(charge.status))&&Number(charge.amount||0)-Number(charge.amount_paid||0)>0.001&&String(charge.due_date||"").slice(0,10)!==""&&String(charge.due_date).slice(0,10)<todayForAthleteSummary).reduce((sum,charge)=>sum+Math.max(0,Number(charge.amount||0)-Number(charge.amount_paid||0)),0);
+        const state=overdueDebt>0.001?"Valores em Dívida":"Regularizado";
+        const athleteRow=athleteSummary.addRow({atleta:String(athlete.athlete_name||""),divida:overdueDebt,estado:state});
+        athleteRow.getCell(2).numFmt="#,##0.00 [$€-pt-PT]";
+        athleteRow.getCell(3).font={bold:true,color:{argb:"FFFFFFFF"}};
+        athleteRow.getCell(3).fill={type:"pattern",pattern:"solid",fgColor:{argb:overdueDebt>0.001?"FFCC0000":"FF70AD47"}};
+      }
+      athleteSummary.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};
+      athleteSummary.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176BB5"}};
+      athleteSummary.views=[{state:"frozen",ySplit:1}];
+      athleteSummary.autoFilter={from:{row:1,column:1},to:{row:1,column:3}};
       for(const sheet of [detail,paymentsSheet]){sheet.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};sheet.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176BB5"}};sheet.views=[{state:"frozen",ySplit:1}];sheet.autoFilter={from:{row:1,column:1},to:{row:1,column:sheet.columnCount}};}
       paymentMap.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};paymentMap.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176BB5"}};
       paymentMap.getRow(2).font={bold:true,color:{argb:"FFFFFFFF"}};paymentMap.getRow(2).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF3684C4"}};
