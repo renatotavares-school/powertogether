@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
 import { authClient } from "../lib/auth";
 import EquipmentManagement from "./EquipmentManagement";
 import ExcelJS from "exceljs";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { CalendarDays, Users, UserRound, ClipboardList, Plus, Search, Pencil, Trash2, X, LogOut, Layers, ClipboardCheck, Eye, Upload, LayoutDashboard, UserCheck, Clock3, ArrowRight, RefreshCw, ChevronDown, ChevronUp, Download, Package, Wallet, AlertCircle, FilePlus2, Mail, Save, Trophy, FileText, Camera } from "lucide-react";
 
 type Row = Record<string, unknown> & { id: string };
@@ -168,7 +169,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       const data=await request("competition-game-sheet?game_id="+encodeURIComponent(String(game.id)));
       const response=await fetch("/templates/ficha-jogo-inatel.pdf");
       if(!response.ok)throw new Error("O template PDF da INATEL não está disponível. Coloca o ficheiro em public/templates/ficha-jogo-inatel.pdf.");
-      const {PDFDocument,StandardFonts}=await import("pdf-lib");
+      
       const pdf=await PDFDocument.load(await response.arrayBuffer());
       const form=pdf.getForm();
       const set=(name:string,value:unknown)=>{try{form.getTextField(name).setText(String(value??""));}catch{/* Campo não aplicável ou inexistente no template. */}};
