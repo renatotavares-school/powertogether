@@ -328,13 +328,13 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       // Mapa matricial: inscrição, equipamento e caução em colunas próprias; mensalidades por mês.
       paymentMap.mergeCells(1,1,2,1);paymentMap.getCell(1,1).value="Atleta";paymentMap.getColumn(1).width=34;
       const otherPaymentTypes=[{key:"registration",label:"Inscrição"},{key:"equipment",label:"Equipamento"},{key:"equipment_deposit",label:"Caução equipamento"}];
-      otherPaymentTypes.forEach((item,index)=>{const col=index+2;paymentMap.mergeCells(1,col,2,col);paymentMap.getCell(1,col).value=item.label;paymentMap.getColumn(col).width=34;});
-      let nextCol=5;
+      otherPaymentTypes.forEach((item,index)=>{const col=2+index*3;paymentMap.mergeCells(1,col,1,col+2);paymentMap.getCell(1,col).value=item.label;paymentMap.getCell(2,col).value="Valor";paymentMap.getCell(2,col+1).value="Pago";paymentMap.getCell(2,col+2).value="Método";paymentMap.getColumn(col).width=7.9;paymentMap.getColumn(col+1).width=7.9;paymentMap.getColumn(col+2).width=22;});
+      let nextCol=11;
       for(const month of months){
         paymentMap.mergeCells(1,nextCol,1,nextCol+2);paymentMap.getCell(1,nextCol).value=monthLabel(month+"-01");
         paymentMap.getCell(2,nextCol).value="Valor";paymentMap.getCell(2,nextCol+1).value="Pago";paymentMap.getCell(2,nextCol+2).value="Método";
-        // ExcelJS usa unidades de largura de coluna; 9,3 equivale aproximadamente a 70 px.
-        paymentMap.getColumn(nextCol).width=9.3;paymentMap.getColumn(nextCol+1).width=9.3;paymentMap.getColumn(nextCol+2).width=22;nextCol+=3;
+        // Largura aproximada de 60 px para Valor e Pago.
+        paymentMap.getColumn(nextCol).width=7.9;paymentMap.getColumn(nextCol+1).width=7.9;paymentMap.getColumn(nextCol+2).width=22;nextCol+=3;
       }
       const sortedAthletes=[...athletes].sort((a,b)=>String(a.athlete_name||"").localeCompare(String(b.athlete_name||""),"pt"));
       for(const athlete of sortedAthletes){
@@ -342,14 +342,14 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
         const charges=((athlete.charges||[]) as Row[]).filter(charge=>!["cancelled","waived"].includes(String(charge.status)));
         otherPaymentTypes.forEach((item,index)=>{
           const matching=charges.filter(charge=>String(charge.charge_type||"")===item.key);
-          const text=matching.map(charge=>{
-            const amount=Number(charge.amount||0),paid=Number(charge.amount_paid||0);
-            const methods=[...new Set(((charge.payments||[]) as Row[]).map(payment=>String(payment.method||"").replace(/^bank_transfer$/i,"TB")).filter(Boolean))];
-            return String(charge.description||item.label)+": "+money(amount)+" | Pago: "+money(paid)+(methods.length?" | Método: "+methods.join(", "):"");
-          }).join("\n");
-          row.getCell(index+2).value=text||"—";row.getCell(index+2).alignment={vertical:"top",wrapText:true};
+          const col=2+index*3;
+          const amount=matching.reduce((sum,charge)=>sum+Number(charge.amount||0),0);
+          const paid=matching.reduce((sum,charge)=>sum+Number(charge.amount_paid||0),0);
+          const methods=[...new Set(matching.flatMap(charge=>((charge.payments||[]) as Row[]).map(payment=>String(payment.method||"").replace(/^bank_transfer$/i,"TB"))).filter(Boolean))];
+          row.getCell(col).value=matching.length?amount:null;row.getCell(col+1).value=matching.length?paid:null;row.getCell(col+2).value=methods.join(", ")||(matching.length?"—":"");
+          row.getCell(col).numFmt='#,##0.00 [$€-pt-PT]';row.getCell(col+1).numFmt='#,##0.00 [$€-pt-PT]';
         });
-        let col=5;
+        let col=11;
         for(const month of months){
           if(Boolean(athlete.monthly_exempt)){
             paymentMap.mergeCells(row.number,col,row.number,col+2);row.getCell(col).value="Isento";row.getCell(col).alignment={horizontal:"center",vertical:"middle"};col+=3;continue;
