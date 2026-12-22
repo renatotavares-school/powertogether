@@ -145,12 +145,16 @@ export const onRequest=async({request,env}:Context)=>{
           const items=Array.isArray(body.items)?body.items:[];
           const valid=items.filter(x=>x&&typeof x.item_id==="string"&&Number.isInteger(Number(x.quantity))&&Number(x.quantity)>0);
           if(!valid.length)return json({error:"Indica as quantidades recebidas por artigo."},400);
+          const receiptEntries:any[]=[];
           for(const entry of valid){
             const rows=await sql.query("SELECT oi.id,oi.order_id,oi.quantity,oi.received_quantity FROM public.equipment_order_items oi JOIN public.equipment_orders o ON o.id=oi.order_id WHERE oi.id=$1::uuid AND o.purchase_order_id=$2::uuid FOR UPDATE",[entry.item_id,id]);
             if(!rows.length)return json({error:"Um dos artigos não pertence a esta encomenda."},409);
             const remaining=Number(rows[0].quantity)-Number(rows[0].received_quantity);
             if(Number(entry.quantity)>remaining)return json({error:"A quantidade recebida excede a quantidade ainda pendente."},409);
-            const updated=await sql.query("UPDATE public.equipment_order_items SET received_quantity=received_quantity+$2,received_at=CASE WHEN received_quantity+$2=quantity THEN now() ELSE received_at END,received_by_user_id=$3::uuid WHERE id=$1::uuid RETURNING id",[entry.item_id,Number(entry.quantity),userId]);
+            receiptEntries.push({id:entry.item_id,quantity:Number(entry.quantity)});
+          }
+          for(const entry of receiptEntries){
+            await sql.query("UPDATE public.equipment_order_items SET received_quantity=received_quantity+$2,received_at=CASE WHEN received_quantity+$2=quantity THEN now() ELSE received_at END,received_by_user_id=$3::uuid WHERE id=$1::uuid",[entry.id,entry.quantity,userId]);
           }
           await sql.query("UPDATE public.equipment_orders o SET satisfied_at=CASE WHEN NOT EXISTS(SELECT 1 FROM public.equipment_order_items oi WHERE oi.order_id=o.id AND oi.received_quantity<oi.quantity) THEN COALESCE(o.satisfied_at,now()) ELSE NULL END,satisfied_by_user_id=CASE WHEN NOT EXISTS(SELECT 1 FROM public.equipment_order_items oi WHERE oi.order_id=o.id AND oi.received_quantity<oi.quantity) THEN $2::uuid ELSE NULL END,status=CASE WHEN NOT EXISTS(SELECT 1 FROM public.equipment_order_items oi WHERE oi.order_id=o.id AND oi.received_quantity<oi.quantity) THEN 'ready' ELSE 'ordered' END,updated_at=now() WHERE o.purchase_order_id=$1::uuid",[id,userId]);
           const counts=await sql.query("SELECT COUNT(*)::int AS total_items,COALESCE(SUM(quantity),0)::int AS total_quantity,COALESCE(SUM(received_quantity),0)::int AS received_quantity,COUNT(*) FILTER(WHERE received_quantity>=quantity)::int AS completed_items FROM public.equipment_order_items oi JOIN public.equipment_orders o ON o.id=oi.order_id WHERE o.purchase_order_id=$1::uuid",[id]);
