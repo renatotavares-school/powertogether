@@ -439,3 +439,16 @@
 .equipment-item-image-cell{width:76px;min-width:76px;text-align:center;vertical-align:middle}
 .equipment-item-image-cell img{display:block;width:56px;height:56px;object-fit:contain;border:1px solid #e3e8ef;border-radius:8px;background:#fff;margin:0 auto}
 .equipment-item-image-cell span{color:#98a2b3}
+
+
+/* Equipment order line sizing and product image preview */
+.equipment-order-lines{table-layout:fixed}
+.equipment-order-lines th:nth-child(2),.equipment-order-lines td:nth-child(2){width:136px;min-width:136px}
+.equipment-order-lines th:nth-child(4),.equipment-order-lines td:nth-child(4){width:76px;min-width:76px}
+.equipment-order-lines .equipment-line-quantity{width:64px;max-width:64px;min-width:64px;box-sizing:border-box}
+.equipment-item-image-cell{width:136px;min-width:136px;text-align:center;vertical-align:middle}
+.equipment-item-image-cell img{width:112px;height:112px;max-width:112px;max-height:112px;object-fit:contain}
+.equipment-image-preview-trigger{display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;cursor:zoom-in}
+.equipment-image-viewer-backdrop{z-index:10050}
+.equipment-image-viewer{width:min(720px,92vw);max-width:720px}
+.equipment-image-viewer>img{display:block;width:100%;max-height:68vh;object-fit:contain;background:#f7f9fc;border-radius:10px;margin:12px auto}
