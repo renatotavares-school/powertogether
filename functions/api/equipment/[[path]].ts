@@ -108,7 +108,7 @@ export const onRequest=async({request,env}:Context)=>{
     if(resource==="purchase-orders"){
       if(!canProgress)return json({error:"Não tens permissões para gerir encomendas."},403);
       if(request.method==="GET"&&!id){
-        const rows=await sql.query("SELECT po.*,u.name AS created_by_name,COUNT(o.id)::int AS request_count,COUNT(o.id) FILTER(WHERE o.satisfied_at IS NOT NULL)::int AS satisfied_count,COALESCE(string_agg('#'||o.order_number||' · '||a.full_name,', ' ORDER BY o.created_at,o.order_number),'') AS requests FROM public.equipment_purchase_orders po LEFT JOIN public.equipment_orders o ON o.purchase_order_id=po.id LEFT JOIN public.athlete_registrations r ON r.id=o.registration_id LEFT JOIN public.athletes a ON a.id=r.athlete_id LEFT JOIN neon_auth."user" u ON u.id=po.created_by_user_id GROUP BY po.id,u.name ORDER BY po.created_at DESC");
+        const rows=await sql.query("SELECT po.*,u.name AS created_by_name,COUNT(o.id)::int AS request_count,COUNT(o.id) FILTER(WHERE o.satisfied_at IS NOT NULL)::int AS satisfied_count,COALESCE(string_agg('#'||o.order_number||' · '||a.full_name,', ' ORDER BY o.created_at,o.order_number),'') AS requests FROM public.equipment_purchase_orders po LEFT JOIN public.equipment_orders o ON o.purchase_order_id=po.id LEFT JOIN public.athlete_registrations r ON r.id=o.registration_id LEFT JOIN public.athletes a ON a.id=r.athlete_id LEFT JOIN neon_auth.\"user\" u ON u.id=po.created_by_user_id GROUP BY po.id,u.name ORDER BY po.created_at DESC");
         return json({purchase_orders:rows});
       }
       if(request.method==="GET"&&id){
