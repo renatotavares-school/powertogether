@@ -316,7 +316,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
           if(["cancelled","waived"].includes(String(charge.status)))continue;
           const paid=Number(charge.amount_paid||0),amount=Number(charge.amount||0),balance=Math.max(0,amount-paid);
           const base={atleta:String(athlete.athlete_name||""),epoca:String(athlete.season_name||association.season_name||""),escalao:String(athlete.age_group_name||association.age_group_name||""),tipo:String(charge.charge_type||""),referencia:String(charge.description||charge.reference_month||""),vencimento:dueDate,valor:amount,pago:paid,divida:balance,estado:balance<=0.009?"Pago":paid>0?"Parcial":"Em dívida"};
-          for(const payment of ((charge.payments||[]) as Row[])){const paymentKey=String(payment.payment_id||payment.id||[athlete.id,payment.paid_at,payment.method,payment.reference,payment.payment_amount].join("|"));const totalAllocated=paymentAllocationTotals.get(paymentKey)||0;const allocated=Number(payment.amount||0);const paymentTotal=Number(payment.payment_amount||0);const distributedPayment=totalAllocated>0?Math.round((paymentTotal*allocated/totalAllocated)*100)/100:allocated;paymentRows.push({data:payment.paid_at?String(payment.paid_at).slice(0,10):"",atleta:base.atleta,epoca:base.epoca,escalao:base.escalao,tipo:base.tipo,referencia:base.referencia,vencimento:dueDate,estado_cobranca:dueDate&&dueDate>new Date().toISOString().slice(0,10)?"Ainda não vencida":"Vencida",metodo:String(payment.method||"").replace(/^bank_transfer$/i,"TB"),referencia_pagamento:String(payment.reference||""),valor_alocado:allocated,valor_total_pagamento:distributedPayment,observacoes:String(payment.notes||"")});}
+          for(const payment of ((charge.payments||[]) as Row[])){const paymentKey=String(payment.payment_id||payment.id||[athlete.id,payment.paid_at,payment.method,payment.reference,payment.payment_amount].join("|"));const totalAllocated=paymentAllocationTotals.get(paymentKey)||0;const allocated=Number(payment.amount||0);const paymentTotal=Number(payment.payment_amount||0);const distributedPayment=totalAllocated>0?Math.round((paymentTotal*allocated/totalAllocated)*100)/100:allocated;paymentRows.push({data:payment.paid_at?String(payment.paid_at).slice(0,10):"",atleta:base.atleta,epoca:base.epoca,escalao:base.escalao,tipo:base.tipo,referencia:base.referencia,vencimento:dueDate,estado_cobranca:dueDate&&dueDate>new Date().toISOString().slice(0,10)?"Ainda não vencida":"Vencida",metodo:((String(payment.method||"").trim().toLowerCase()==="bank_transfer"?"TB":String(payment.method||"").trim()).trim().toLowerCase()==="bank_transfer"?"TB":(String(payment.method||"").trim().toLowerCase()==="bank_transfer"?"TB":String(payment.method||"").trim()).trim()),referencia_pagamento:String(payment.reference||""),valor_alocado:allocated,valor_total_pagamento:distributedPayment,observacoes:String(payment.notes||"")});}
           const today=new Date().toISOString().slice(0,10);
           const isNotYetDue=Boolean(dueDate&&dueDate>today);
           if(!dueDate||(isNotYetDue&&balance>0.009))continue;
@@ -361,7 +361,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
           }
           const amount=matching.reduce((sum,charge)=>sum+Number(charge.amount||0),0);
           const paid=matching.reduce((sum,charge)=>sum+Number(charge.amount_paid||0),0);
-          const methods=[...new Set(matching.flatMap(charge=>((charge.payments||[]) as Row[]).map(payment=>String(payment.method||"").replace(/^bank_transfer$/i,"TB"))).filter(Boolean))];
+          const methods=[...new Set(matching.flatMap(charge=>((charge.payments||[]) as Row[]).map(payment=>((String(payment.method||"").trim().toLowerCase()==="bank_transfer"?"TB":String(payment.method||"").trim()).trim().toLowerCase()==="bank_transfer"?"TB":(String(payment.method||"").trim().toLowerCase()==="bank_transfer"?"TB":String(payment.method||"").trim()).trim()))).filter(Boolean))];
           row.getCell(col).value=matching.length?amount:null;row.getCell(col+1).value=matching.length?paid:null;row.getCell(col+2).value=methods.join(", ")||(matching.length?"—":"");
           row.getCell(col).numFmt='#,##0.00 [$€-pt-PT]';row.getCell(col+1).numFmt='#,##0.00 [$€-pt-PT]';
         });
@@ -373,7 +373,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
           const monthRows=charges.filter(charge=>charge.charge_type==="monthly"&&String(charge.reference_month||"").slice(0,7)===month);
           const allocated=monthRows.reduce((sum,charge)=>sum+Number(charge.amount||0),0);
           const paid=monthRows.reduce((sum,charge)=>sum+Number(charge.amount_paid||0),0);
-          const methods=[...new Set(monthRows.flatMap(charge=>((charge.payments||[]) as Row[]).map(payment=>String(payment.method||""))).filter(Boolean))];
+          const methods=[...new Set(monthRows.flatMap(charge=>((charge.payments||[]) as Row[]).map(payment=>(String(payment.method||"").trim().toLowerCase()==="bank_transfer"?"TB":String(payment.method||"").trim()))).filter(Boolean))];
           row.getCell(col).value=monthRows.length?allocated:null;row.getCell(col+1).value=monthRows.length?paid:null;row.getCell(col+2).value=methods.join(", ")|| (monthRows.length?"—":"");
           row.getCell(col).numFmt='#,##0.00 [$€-pt-PT]';row.getCell(col+1).numFmt='#,##0.00 [$€-pt-PT]';col+=3;
         }
@@ -383,13 +383,30 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
         for(let subtotalCol=subtotalStartCol;subtotalCol<=subtotalStartCol+2;subtotalCol++)row.getCell(subtotalCol).numFmt='#,##0.00 [$€-pt-PT]';
         row.eachCell(cell=>{cell.alignment={...(cell.alignment||{}),vertical:"top",wrapText:true};});
       }
+      // Totais por coluna: Valor, Pago e Saldo.
+      const lastAthleteRow=paymentMap.rowCount;
+      const totalsRow=paymentMap.addRow(["TOTAL"]);
+      for(let totalCol=2;totalCol<=subtotalStartCol+2;totalCol++){
+        let total=0;
+        for(let dataRow=3;dataRow<=lastAthleteRow;dataRow++){
+          const value=paymentMap.getRow(dataRow).getCell(totalCol).value;
+          if(typeof value==="number")total+=value;
+        }
+        const cell=totalsRow.getCell(totalCol);
+        if(totalCol%3!==1 || totalCol>=subtotalStartCol)cell.value=total;
+        cell.numFmt='#,##0.00 [$€-pt-PT]';
+        cell.font={bold:true};
+        cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFE2EAF2"}};
+      }
+      totalsRow.getCell(1).font={bold:true};
+      totalsRow.getCell(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFE2EAF2"}};
       for(const sheet of [detail,paymentsSheet]){sheet.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};sheet.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176BB5"}};sheet.views=[{state:"frozen",ySplit:1}];sheet.autoFilter={from:{row:1,column:1},to:{row:1,column:sheet.columnCount}};}
       paymentMap.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};paymentMap.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176BB5"}};
       paymentMap.getRow(2).font={bold:true,color:{argb:"FFFFFFFF"}};paymentMap.getRow(2).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF3684C4"}};
       paymentMap.views=[{state:"frozen",xSplit:1,ySplit:2}];paymentMap.autoFilter={from:{row:2,column:1},to:{row:2,column:paymentMap.columnCount}};
       summary.getColumn(1).width=38;summary.getColumn(2).width=24;summary.getRow(1).font={bold:true,size:16,color:{argb:"FF176BB5"}};summary.getRow(6).font={bold:true};summary.getCell("B4").numFmt="dd-mm-yyyy";for(const cell of ["B7","B8","B9"])summary.getCell(cell).numFmt='#,##0.00 [$€-pt-PT]';
       for(const sheet of [detail,paymentsSheet])for(let col=1;col<=sheet.columnCount;col++)if(/valor|pago|divida|alocado|pagamento/i.test(String(sheet.getColumn(col).key||"")))sheet.getColumn(col).numFmt='#,##0.00 [$€-pt-PT]';
-      const buffer=await workbook.xlsx.writeBuffer();const blob=new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="Mapa_Valores_Vencidos_Powertogether.xlsx";link.click();URL.revokeObjectURL(url);
+      const buffer=await workbook.xlsx.writeBuffer();const blob=new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;const safeFilePart=(value:unknown)=>String(value||"").trim().replace(/[\\/:*?"<>|]+/g,"-").replace(/\s+/g,"_");const extractionDate=new Date().toLocaleDateString("en-CA");link.download=`Resumo_financeiro_${safeFilePart(association.season_name)}_${safeFilePart(association.age_group_name)}_${extractionDate}.xlsx`;link.click();URL.revokeObjectURL(url);
     }catch(e){setError(e instanceof Error?e.message:"Não foi possível exportar o mapa financeiro.");}finally{setSaving(false);}
   }
   async function loadCashFlow(){try{const data=await request("finance/cash-flow");setCashFlow({payments:data.payments||[],directors:data.directors||[],unassigned:data.unassigned||{amount:0,payment_count:0},can_view_all:Boolean(data.can_view_all)});await loadCashDeliveries();}catch(e){setError(e instanceof Error?e.message:"Erro ao carregar gestão de caixa.");}}
