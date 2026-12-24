@@ -16,15 +16,18 @@ export const onRequest=async({request,env}:Context)=>{
  const sql=neon(env.DATABASE_URL);
  try{
   if(request.method==="GET"){
-   const rows=await sql.query("SELECT role,status,athlete_id,staff_id,read_only FROM public.app_users WHERE user_id=$1::uuid",[userId]);
-   const account=rows[0]||{role:"pending",status:"pending"};
-   const athleteMatches=tokenEmail
-    ? await sql.query("SELECT id FROM public.athletes WHERE lower(trim(email))=$1 AND status='active' LIMIT 1",[tokenEmail.trim().toLowerCase()])
-    : [];
+   const rows=await sql.query("SELECT role,status,athlete_id,staff_id,phone,read_only FROM public.app_users WHERE user_id=$1::uuid",[userId]);
+   const account=rows[0]||{role:"pending",status:"pending",phone:null};
+   const email=tokenEmail.trim().toLowerCase();
+   const phone=String(account.phone||"").replace(/\\D/g,"");
+   const athleteMatches=await sql.query(
+    "SELECT id FROM public.athletes WHERE status='active' AND (($1<>'' AND lower(trim(coalesce(email,'')))=$1) OR ($2<>'' AND regexp_replace(coalesce(phone,''),'[^0-9]','','g')=$2))",
+    [email,phone]
+   );
    const staffMatches=tokenEmail
-    ? await sql.query("SELECT id FROM public.staff WHERE lower(trim(email))=$1 AND status='active' LIMIT 1",[tokenEmail.trim().toLowerCase()])
+    ? await sql.query("SELECT id FROM public.staff WHERE lower(trim(email))=$1 AND status='active' LIMIT 1",[email])
     : [];
-   return json({...account,hasAthlete:athleteMatches.length>0,hasStaff:staffMatches.length>0});
+   return json({...account,hasAthlete:Boolean(account.athlete_id)||athleteMatches.length===1,athleteMatchCount:athleteMatches.length,hasStaff:Boolean(account.staff_id)||staffMatches.length>0});
   }
   if(request.method!=="POST")return json({error:"Método não permitido."},405);
   const body=await request.json() as {email?:string;phone?:string};
