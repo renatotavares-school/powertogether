@@ -644,3 +644,13 @@
 .athlete-photo-editor-preview .athlete-photo-placeholder small{font-size:9px;font-weight:600}
 .athlete-photo-editor-actions{flex:1}
 @media(min-width:601px){.admin-form-grid>.admin-field.full{grid-column:1/-1!important}}
+
+
+/* Alinhamento consistente das três colunas na lista de jogos do atleta */
+.athlete-game-row{display:grid!important;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) 170px;align-items:center;column-gap:28px;row-gap:12px}
+.athlete-game-row>div{min-width:0}
+.athlete-game-row>div:first-child,.athlete-game-row>div:nth-child(2){align-self:center}
+.athlete-game-row>div:nth-child(2){padding-left:0}
+.athlete-game-row>button{justify-self:end;align-self:center;white-space:nowrap;min-width:170px}
+@media(max-width:700px){.athlete-game-row{grid-template-columns:minmax(0,1fr) auto;column-gap:14px}.athlete-game-row>div:first-child{grid-column:1/-1}.athlete-game-row>div:nth-child(2){grid-column:1}.athlete-game-row>button{grid-column:2;grid-row:2;min-width:0;padding:0 12px}}
+@media(max-width:420px){.athlete-game-row{grid-template-columns:minmax(0,1fr)}.athlete-game-row>div:first-child,.athlete-game-row>div:nth-child(2),.athlete-game-row>button{grid-column:1;grid-row:auto}.athlete-game-row>button{justify-self:start}}
