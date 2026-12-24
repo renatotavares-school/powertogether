@@ -46,7 +46,7 @@ export const onRequest = async ({request,env}:Context) => {
   const accounts=await sql.query("SELECT role,status,staff_id,read_only FROM public.app_users WHERE user_id = $1::uuid",[userId]);
   if (!accounts.length || accounts[0].status!=="approved") return json({error:"A conta não tem acesso aprovado."},403);
   const account=accounts[0];
-  if(account.read_only&&request.method!=="GET")return json({error:"Esta conta tem permissões apenas de leitura."},403);
+  if(account.read_only&&request.method!=="GET"&&!(resource==="access-logs"&&request.method==="POST"))return json({error:"Esta conta tem permissões apenas de leitura."},403);
   const isFinanceManager=["admin","director_general","sports_director","treasurer"].includes(String(account.role));
   const isCoach=String(account.role)==="coach";
   const isSportsDirector=String(account.role)==="sports_director";
