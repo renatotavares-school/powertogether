@@ -70,8 +70,32 @@ export const onRequest = async ({request,env}:Context) => {
     // Read-only reference data needed by the registrations workflow.
   } else if(isSportsDirector && directorRegistrationResources.includes(resource) && (request.method==="GET" || (["registrations","documents"].includes(resource) && ["POST","PUT"].includes(request.method)) || (resource==="document-upload-url" && request.method==="POST"))) {
     // Registration and document operations are validated against the assigned scope below.
+  } else if(resource==="access-logs" && request.method==="POST") {
+    // Any approved user may create their own authenticated access log entry.
   } else if(account.role!=="admin" && !(((((resource==="registrations" || resource==="season-age-groups") && request.method==="GET" && ["director_general","coach"].includes(String(account.role))) || (["competitions","competition-games"].includes(resource) && ["GET","POST","PUT","DELETE"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))) || (resource==="competition-game-sheet" && request.method==="GET" && ["coach","sports_director"].includes(String(account.role))) || (resource==="competition-game-callup" && ["GET","PUT"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))) || (resource==="coach-dashboard" && request.method==="GET" && String(account.role)==="coach"))))) {
     return json({error:"Não tens permissões de administrador."},403);
+  }
+  if(resource==="access-logs"){
+    try{
+      if(request.method==="POST"){
+        const body=await request.json() as {event_type?:string};
+        const eventType=String(body.event_type||"");
+        if(!["session_start","activity"].includes(eventType))return json({error:"Tipo de registo inválido."},400);
+        const identity=await sql.query('SELECT n.name,n.email FROM neon_auth."user" n WHERE n.id=$1::uuid',[userId]);
+        if(!identity.length)return json({error:"Não foi possível identificar o utilizador."},404);
+        await sql.query("INSERT INTO public.access_logs(user_id,user_name,user_email,user_role,event_type,ip_address,user_agent) VALUES($1::uuid,$2,$3,$4,$5,$6,$7)",[userId,String(identity[0].name||identity[0].email||"Utilizador"),identity[0].email||null,String(account.role),eventType,request.headers.get("CF-Connecting-IP")||request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim()||null,request.headers.get("User-Agent")||null]);
+        return json({success:true});
+      }
+      if(request.method==="GET"){
+        if(account.role!=="admin")return json({error:"Apenas o administrador pode consultar os logs de acesso."},403);
+        const search=String(url.searchParams.get("search")||"").trim();
+        const rows=search
+          ? await sql.query("SELECT id,user_name,user_email,user_role,event_type,ip_address,user_agent,created_at FROM public.access_logs WHERE user_name ILIKE $1 OR user_email ILIKE $1 ORDER BY created_at DESC LIMIT 500",["%"+search+"%"])
+          : await sql.query("SELECT id,user_name,user_email,user_role,event_type,ip_address,user_agent,created_at FROM public.access_logs ORDER BY created_at DESC LIMIT 500");
+        return json(rows);
+      }
+      return json({error:"Método não permitido."},405);
+    }catch(error){return json({error:error instanceof Error?error.message:"Erro ao processar os logs de acesso."},500);}
   }
   if(resource==="email-settings"){
     if(account.role!=="admin")return json({error:"Apenas o administrador pode configurar o serviço de email."},403);
