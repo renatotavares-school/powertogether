@@ -197,10 +197,26 @@ export const onRequest=async({request,env}:Context)=>{
       }
       if(request.method==="PUT"){
         if(!id)return json({error:"Identificador do pedido em falta."},400);
-        const body=await request.json() as {action?:string;status?:string;item_ids?:string[];rejection_reason?:string;cancellation_reason?:string;due_date?:string};
+        const body=await request.json() as {action?:string;status?:string;item_ids?:string[];rejection_reason?:string;cancellation_reason?:string;due_date?:string;registration_id?:string;notes?:string;items?:{catalog_item_id:string;size?:string;quantity:number;personalization?:Record<string,string>}[]};
         const current=await sql.query("SELECT o.*,r.season_id,r.age_group_id,r.athlete_id FROM public.equipment_orders o JOIN public.athlete_registrations r ON r.id=o.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE o.id=$1::uuid"+(isDirector?" AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)":""),isDirector?[id,account.staff_id]:[id]);
         if(!current.length)return json({error:"Pedido não encontrado ou fora do teu âmbito."},404);
         const order=current[0];
+        if(body.action==="edit"){
+          if(!isDirector)return json({error:"Apenas o Diretor Desportivo pode editar pedidos de atletas."},403);
+          if(order.status!=="pending")return json({error:"Só é possível editar pedidos que ainda estejam pendentes."},409);
+          const items=Array.isArray(body.items)?body.items:[];
+          if(!items.length||items.length>30)return json({error:"O pedido deve conter entre 1 e 30 linhas de artigos."},400);
+          if(String(body.registration_id||order.registration_id)!==String(order.registration_id))return json({error:"Não é possível alterar o atleta associado ao pedido."},400);
+          const catalogIds=items.map(x=>String(x.catalog_item_id||""));
+          const catalog=await sql.query("SELECT id,season_id,name,sizes,unit_price,customizable,personalization_fields FROM public.equipment_catalog WHERE id=ANY($1::uuid[]) AND active=true",[catalogIds]);
+          if(catalog.length!==new Set(catalogIds).size)return json({error:"Um ou mais artigos não estão ativos no catálogo."},400);
+          const byId=new Map(catalog.map((x:any)=>[String(x.id),x]));let total=0;
+          const normalized=items.map(item=>{const product=byId.get(String(item.catalog_item_id)) as any;const quantity=Number(item.quantity);const size=String(item.size||"").trim();if(String(product.season_id)!==String(order.season_id))throw new Error("Os artigos têm de pertencer à época da inscrição.");if(!Number.isInteger(quantity)||quantity<1||quantity>100)throw new Error("A quantidade deve ser um número inteiro entre 1 e 100.");if((product.sizes||[]).length&&!product.sizes.includes(size))throw new Error("Seleciona um tamanho válido para "+product.name+".");if(product.customizable&&Object.keys(item.personalization||{}).some(key=>!(product.personalization_fields||[]).includes(key)))throw new Error("Os campos de personalização não correspondem ao artigo.");const line=Number(product.unit_price)*quantity;total+=line;return {catalog_item_id:product.id,item_name:product.name,size:size||null,quantity,unit_price:product.unit_price,personalization:item.personalization||{},line_total:line};});
+          await sql.query("DELETE FROM public.equipment_order_items WHERE order_id=$1::uuid",[id]);
+          for(const line of normalized)await sql.query("INSERT INTO public.equipment_order_items(order_id,catalog_item_id,item_name,size,quantity,received_quantity,delivered_quantity,unit_price,line_total,personalization) VALUES($1::uuid,$2::uuid,$3,$4,$5,0,0,$6,$7,$8::jsonb)",[id,line.catalog_item_id,line.item_name,line.size,line.quantity,line.unit_price,line.line_total,JSON.stringify(line.personalization)]);
+          const updated=await sql.query("UPDATE public.equipment_orders SET total_amount=$2,notes=$3,updated_at=now() WHERE id=$1::uuid AND status='pending' RETURNING *",[id,total,String(body.notes||"").trim()||null]);
+          return updated.length?json(updated[0]):json({error:"Não foi possível guardar as alterações."},409);
+        }
         if(body.action==="deliver"){
           if(!isAthlete&&role!=="treasurer")return json({error:"Só o atleta associado ao pedido ou o Tesoureiro pode confirmar a entrega."},403);
           if(isAthlete&&String(order.athlete_id||"")!==String(account.athlete_id))return json({error:"Só podes confirmar a entrega dos teus próprios pedidos."},403);
