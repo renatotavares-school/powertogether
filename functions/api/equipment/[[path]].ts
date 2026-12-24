@@ -199,7 +199,7 @@ export const onRequest=async({request,env}:Context)=>{
       }
       if(request.method==="PUT"){
         if(!id)return json({error:"Identificador do pedido em falta."},400);
-        const body=await request.json() as {action?:string;status?:string;item_ids?:string[];rejection_reason?:string;cancellation_reason?:string;due_date?:string;registration_id?:string;notes?:string;items?:{catalog_item_id:string;size?:string;quantity:number;personalization?:Record<string,string>}[]};
+        const body=await request.json() as {action?:string;status?:string;item_ids?:string[];rejection_reason?:string;cancellation_reason?:string;due_date?:string;registration_id?:string;notes?:string;price_adjustment_reason?:string;items?:{catalog_item_id:string;size?:string;quantity:number;personalization?:Record<string,string>}[]};
         const current=await sql.query("SELECT o.*,r.season_id,r.age_group_id,r.athlete_id FROM public.equipment_orders o JOIN public.athlete_registrations r ON r.id=o.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE o.id=$1::uuid"+(isDirector?" AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)":""),isDirector?[id,account.staff_id]:[id]);
         if(!current.length)return json({error:"Pedido não encontrado ou fora do teu âmbito."},404);
         const order=current[0];
