@@ -608,3 +608,19 @@
 .equipment-image-preview-trigger img{display:block;width:100%;height:100%;object-fit:contain}
 .equipment-image-viewer{width:min(760px,100%)}
 .equipment-image-viewer>img{display:block;width:100%;max-height:70vh;object-fit:contain;background:#f7f9fc;border:1px solid #edf1f5;border-radius:8px}
+
+
+/* Ficha do atleta: fotografia editável e campos de identificação sem truncagem */
+.athlete-photo-editor{display:flex;align-items:center;gap:18px;padding:14px 16px;border:1px solid #e3eaf2;border-radius:9px;background:#f8fafc;margin-bottom:4px}
+.athlete-photo-editor-preview{width:104px;height:104px;flex:0 0 104px;display:grid;place-items:center;overflow:hidden;border:1px solid #dce5ef;border-radius:10px;background:#e8eef5;color:#49627d;font-size:30px;font-weight:700}
+.athlete-photo-editor-preview img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.athlete-photo-editor-preview .athlete-photo-selected{display:grid;place-items:center;color:#0876df}
+.athlete-photo-editor-actions{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:0}
+.athlete-photo-editor-actions>strong{color:#263d56;font-size:12px}
+.athlete-photo-editor-actions>small{color:#8291a4;font-size:10px}
+.athlete-photo-editor .admin-photo-inputs{display:flex;gap:8px;flex-wrap:wrap}
+.athlete-photo-editor .admin-photo-action{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 11px;cursor:pointer}
+.athlete-photo-editor .admin-photo-action input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.admin-form-grid>.admin-field.full{grid-column:1/-1;min-width:0}
+.admin-form-grid>.admin-field input,.admin-form-grid>.admin-field select,.admin-form-grid>.admin-field textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+@media(max-width:600px){.athlete-photo-editor{align-items:flex-start;gap:12px;padding:12px}.athlete-photo-editor-preview{width:82px;height:82px;flex-basis:82px}.athlete-photo-editor .admin-photo-inputs{flex-direction:column;align-items:stretch}.athlete-photo-editor .admin-photo-action{justify-content:center}}
