@@ -16,15 +16,13 @@ export const onRequest=async({request,env}:Context)=>{
  const sql=neon(env.DATABASE_URL);
  try{
   if(request.method==="GET"){
-   const rows=await sql.query("SELECT role,status,athlete_id,staff_id,phone,read_only FROM public.app_users WHERE user_id=$1::uuid",[userId]);
+   const rows=await sql.query("SELECT role,status,athlete_id,staff_id,read_only FROM public.app_users WHERE user_id=$1::uuid",[userId]);
    const account=rows[0]||{role:"pending",status:"pending",phone:null};
    const email=tokenEmail.trim().toLowerCase();
-   const phone=String(account.phone||"").replace(/\\D/g,"");
-   const athleteMatches=await sql.query(
-    "SELECT id FROM public.athletes WHERE status='active' AND (($1<>'' AND lower(trim(coalesce(email,'')))=$1) OR ($2<>'' AND regexp_replace(coalesce(phone,''),'[^0-9]','','g')=$2))",
-    [email,phone]
-   );
-   const staffMatches=tokenEmail
+   const athleteMatches=email
+    ? await sql.query("SELECT id FROM public.athletes WHERE lower(trim(coalesce(email,'')))=$1 AND status='active' LIMIT 2",[email])
+    : [];
+   const staffMatches=email
     ? await sql.query("SELECT id FROM public.staff WHERE lower(trim(email))=$1 AND status='active' LIMIT 1",[email])
     : [];
    return json({...account,hasAthlete:Boolean(account.athlete_id)||athleteMatches.length===1,athleteMatchCount:athleteMatches.length,hasStaff:Boolean(account.staff_id)||staffMatches.length>0});
