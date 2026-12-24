@@ -551,8 +551,8 @@
 
 
 /* Athlete portal layout */
-.admin-shell{display:flex;min-height:100vh;background:#f4f7fb;color:#172b4d}
-.admin-shell>.sidebar{width:258px;min-width:258px;min-height:100vh;position:sticky;top:0;align-self:flex-start;display:flex;flex-direction:column;padding:26px 16px 18px;background:#fff;border-right:1px solid #e5ebf2;box-shadow:2px 0 12px rgba(20,45,80,.025)}
+.athlete-shell{display:flex;min-height:100vh;background:#f4f7fb;color:#172b4d}
+.athlete-shell>.sidebar{width:258px;min-width:258px;min-height:100vh;position:sticky;top:0;align-self:flex-start;display:flex;flex-direction:column;padding:26px 16px 18px;background:#fff;border-right:1px solid #e5ebf2;box-shadow:2px 0 12px rgba(20,45,80,.025)}
 .sidebar-brand{display:flex;align-items:center;gap:12px;padding:0 12px 30px;color:#10294b;font-size:12px;font-weight:800;letter-spacing:.08em}
 .sidebar-brand img{width:54px;height:54px;object-fit:contain}
 .sidebar-section-label{padding:0 13px 12px;color:#9aa8b8;font-size:9px;font-weight:800;letter-spacing:.16em}
@@ -594,8 +594,8 @@
 .list-row strong{color:#243c59}
 .list-row p{margin:5px 0;color:#718198;font-size:11px}
 .list-row small{display:block;margin-top:5px;color:#8291a4;font-size:10px}
-@media(max-width:900px){.admin-shell>.sidebar{width:220px;min-width:220px}.dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.admin-shell{display:block}.admin-shell>.sidebar{position:relative;top:auto;width:100%;min-width:0;min-height:0;padding:12px 14px;border-right:0;border-bottom:1px solid #e5ebf2}.sidebar-brand{padding:0 8px 10px}.sidebar-brand img{width:42px;height:42px}.sidebar-section-label{padding:0 8px 8px}.sidebar nav{flex-direction:row;overflow-x:auto;padding-bottom:4px}.sidebar .nav-item{width:auto;min-width:max-content;min-height:38px;padding:0 11px;font-size:10px}.sidebar-bottom{flex-direction:row;align-items:center;flex-wrap:wrap;margin-top:10px;padding-top:8px}.sidebar-user{flex:1;min-width:150px;padding:7px}.admin-main>.topbar{min-height:90px;padding:18px 20px}.topbar h1{font-size:24px}.content-area{padding:20px}.dashboard-grid{grid-template-columns:1fr}.dashboard-card{padding:19px}.welcome-panel{padding:22px}.form-grid{grid-template-columns:1fr}.list-row{align-items:flex-start;flex-direction:column;gap:8px}}
+@media(max-width:900px){.athlete-shell>.sidebar{width:220px;min-width:220px}.dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.athlete-shell{display:block}.athlete-shell>.sidebar{position:relative;top:auto;width:100%;min-width:0;min-height:0;padding:12px 14px;border-right:0;border-bottom:1px solid #e5ebf2}.sidebar-brand{padding:0 8px 10px}.sidebar-brand img{width:42px;height:42px}.sidebar-section-label{padding:0 8px 8px}.sidebar nav{flex-direction:row;overflow-x:auto;padding-bottom:4px}.sidebar .nav-item{width:auto;min-width:max-content;min-height:38px;padding:0 11px;font-size:10px}.sidebar-bottom{flex-direction:row;align-items:center;flex-wrap:wrap;margin-top:10px;padding-top:8px}.sidebar-user{flex:1;min-width:150px;padding:7px}.admin-main>.topbar{min-height:90px;padding:18px 20px}.topbar h1{font-size:24px}.content-area{padding:20px}.dashboard-grid{grid-template-columns:1fr}.dashboard-card{padding:19px}.welcome-panel{padding:22px}.form-grid{grid-template-columns:1fr}.list-row{align-items:flex-start;flex-direction:column;gap:8px}}
 
 
 /* Catalog product image thumbnails and enlarged preview */
