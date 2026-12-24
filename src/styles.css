@@ -525,3 +525,22 @@
 .equipment-order-price-edit .equipment-order-lines th:nth-child(7),
 .equipment-order-price-edit .equipment-order-lines td:nth-child(7){width:20%;min-width:0}
 .equipment-order-price-edit .equipment-order-lines td:nth-child(8){white-space:nowrap}
+
+
+/* Rebalance equipment order table after moving price justification to order level */
+.equipment-order-price-edit .equipment-order-lines th:nth-child(1),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(1){width:24%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(2),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(2){width:9%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(3),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(3){width:7%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(4),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(4){width:6%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(5),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(5){width:25%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(6),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(6){width:10%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(7),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(7){width:12%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(8),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(8){width:7%;min-width:0}
