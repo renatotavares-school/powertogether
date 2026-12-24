@@ -517,3 +517,11 @@
 .equipment-order-price-edit .equipment-line-personalization label{min-width:0;flex:1 1 0}
 .equipment-order-price-edit .equipment-line-personalization input{min-width:0}
 @media(max-width:900px){.equipment-order-price-edit .equipment-order-lines{min-width:980px}}
+
+
+/* Narrower subtotal column in equipment price-edit table */
+.equipment-order-price-edit .equipment-order-lines th:nth-child(8),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(8){width:8%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(7),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(7){width:20%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines td:nth-child(8){white-space:nowrap}
