@@ -35,6 +35,7 @@ export const onRequest=async({request,env}:Context)=>{
   if(isDirector&&!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
   if(isAthlete&&!account.athlete_id)return json({error:"A conta não está associada a um atleta."},403);
   try{
+    await sql.query("ALTER TABLE public.equipment_order_items ADD COLUMN IF NOT EXISTS original_unit_price numeric(12,2), ADD COLUMN IF NOT EXISTS price_adjustment_reason text");
     if(resource==="catalog-import"&&request.method==="POST"){
       if(!canManageCatalog)return json({error:"Não tens permissões para importar artigos."},403);
       const body=await request.json() as {rows?:{season?:string;sku?:string;name?:string;category?:string;description?:string;sizes?:string;unit_price?:number|string;customizable?:boolean;personalization_name?:boolean;personalization_number?:boolean;active?:boolean}[]};
