@@ -197,7 +197,7 @@ export const onRequest=async({request,env}:Context)=>{
       }
       if(request.method==="PUT"){
         if(!id)return json({error:"Identificador do pedido em falta."},400);
-        const body=await request.json() as {action?:string;status?:string;item_ids?:string[];rejection_reason?:string;cancellation_reason?:string};
+        const body=await request.json() as {action?:string;status?:string;item_ids?:string[];rejection_reason?:string;cancellation_reason?:string;due_date?:string};
         const current=await sql.query("SELECT o.*,r.season_id,r.age_group_id,r.athlete_id FROM public.equipment_orders o JOIN public.athlete_registrations r ON r.id=o.registration_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE o.id=$1::uuid"+(isDirector?" AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)":""),isDirector?[id,account.staff_id]:[id]);
         if(!current.length)return json({error:"Pedido não encontrado ou fora do teu âmbito."},404);
         const order=current[0];
@@ -226,7 +226,9 @@ export const onRequest=async({request,env}:Context)=>{
         if(body.action==="approve"){
           if(!canApprove)return json({error:"Apenas o Diretor Desportivo, Diretor Geral ou Administrador pode aprovar pedidos."},403);
           if(order.status!=="pending")return json({error:"Só podem ser aprovados pedidos pendentes."},409);
-          const created=await sql.query("WITH new_charge AS (INSERT INTO public.financial_charges(registration_id,charge_type,description,amount,status,due_date,notes) VALUES($1::uuid,'equipment',$2,$3,'open',CURRENT_DATE,$4) RETURNING id), updated AS (UPDATE public.equipment_orders SET status='approved',approved_by_user_id=$5::uuid,approved_at=now(),charge_id=(SELECT id FROM new_charge),updated_at=now() WHERE id=$6::uuid AND status='pending' RETURNING *) SELECT updated.*,new_charge.id AS created_charge_id FROM updated CROSS JOIN new_charge",[order.registration_id,"Equipamento · Pedido #"+order.order_number,order.total_amount,"Pedido de equipamento aprovado.",userId,id]);
+          const dueDate=String(body.due_date||"");
+          if(!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate+"T00:00:00Z")))return json({error:"Indica uma data de vencimento válida para a cobrança."},400);
+          const created=await sql.query("WITH new_charge AS (INSERT INTO public.financial_charges(registration_id,charge_type,description,amount,status,due_date,notes) VALUES($1::uuid,'equipment',$2,$3,'open',$4::date,$5) RETURNING id), updated AS (UPDATE public.equipment_orders SET status='approved',approved_by_user_id=$6::uuid,approved_at=now(),charge_id=(SELECT id FROM new_charge),updated_at=now() WHERE id=$7::uuid AND status='pending' RETURNING *) SELECT updated.*,new_charge.id AS created_charge_id FROM updated CROSS JOIN new_charge",[order.registration_id,"Equipamento · Pedido #"+order.order_number,order.total_amount,dueDate,"Pedido de equipamento aprovado.",userId,id]);
           return created.length?json(created[0]):json({error:"Não foi possível aprovar o pedido."},409);
         }
         if(body.action==="cancel"){
