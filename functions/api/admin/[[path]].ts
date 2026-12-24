@@ -635,9 +635,21 @@ export const onRequest = async ({request,env}:Context) => {
         }
         if(body.action==="payment"){
           const methods=["cash","bank_transfer","mbway","other"];
-          if(!body.athlete_id||!body.registration_id||!Number.isFinite(body.amount)||Number(body.amount)<=0||!body.method||!methods.includes(body.method))return json({error:"Indica atleta, inscrição, valor positivo e método de pagamento válido."},400);
+          if(!body.athlete_id||!body.registration_id||(!body.is_waiver&&(!Number.isFinite(body.amount)||Number(body.amount)<=0||!body.method||!methods.includes(body.method))))return json({error:"Indica atleta, inscrição e os dados de pagamento válidos."},400);
           const reg=await sql.query(`SELECT r.id,r.athlete_id,r.registration_exempt,r.monthly_exempt,sag.id AS scope_id,sag.registration_fee FROM public.athlete_registrations r JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE r.id=$1::uuid AND r.athlete_id=$2::uuid AND sag.id=$3::uuid AND r.status='active'`,[body.registration_id,body.athlete_id,scopedId]);
           if(!reg.length)return json({error:"A inscrição não pertence a este atleta ou âmbito financeiro."},403);
+          if(body.is_waiver){
+            if(!["equipment","equipment_deposit"].includes(String(body.charge_type))||!body.equipment_charge_id)return json({error:"A isenção só pode ser aplicada a uma cobrança de equipamento existente."},400);
+            const reason=String(body.waiver_reason||"").trim();
+            if(!reason)return json({error:"Indica a justificação obrigatória para a isenção."},400);
+            await sql.query("ALTER TABLE public.financial_charges ADD COLUMN IF NOT EXISTS waiver_reason text");
+            await sql.query("ALTER TABLE public.financial_charges ADD COLUMN IF NOT EXISTS waived_at timestamptz");
+            await sql.query("ALTER TABLE public.financial_charges ADD COLUMN IF NOT EXISTS waived_by_user_id uuid");
+            const charge=await sql.query("SELECT id,status,amount-COALESCE((SELECT SUM(pa.amount) FROM public.payment_allocations pa WHERE pa.charge_id=fc.id),0)::numeric AS balance FROM public.financial_charges fc WHERE fc.id=$1::uuid AND fc.registration_id=$2::uuid AND fc.charge_type=$3",[body.equipment_charge_id,body.registration_id,body.charge_type]);
+            if(!charge.length||Number(charge[0].balance)<=0.001||["paid","waived","cancelled"].includes(String(charge[0].status)))return json({error:"A cobrança não existe, já está regularizada ou não pode ser isenta."},409);
+            const updated=await sql.query("UPDATE public.financial_charges SET status='waived',waiver_reason=$2,waived_at=now(),waived_by_user_id=$3::uuid,updated_at=now() WHERE id=$1::uuid RETURNING id,status,waiver_reason,waived_at",[body.equipment_charge_id,reason,userId]);
+            return json({waived:true,charge:updated[0]});
+          }
           const allocations:{charge_id:string;amount:number}[]=[];
           if(body.charge_type==="registration"){
             if(reg[0].registration_exempt)return json({error:"Este atleta está isento da inscrição."},400);
