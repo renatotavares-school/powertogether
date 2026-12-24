@@ -62,6 +62,8 @@ export const onRequest = async ({request,env}:Context) => {
     // Sports directors may create and edit athlete records, but cannot delete them.
   } else if(isSportsDirector && resource==="athlete-import" && request.method==="POST") {
     // Bulk create/update follows the same athlete permissions.
+  } else if(isCoach && resource==="athlete-photo-download" && request.method==="GET") {
+    // Coaches may view photos only for athletes registered in their assigned age groups.
   } else if(isSportsDirector && ["athlete-photo-upload-url","athlete-photo-download"].includes(resource) && (request.method==="GET" || request.method==="POST")) {
     // Photo management is part of editing an athlete record.
   } else if(isSportsDirector && directorReadOnlyResources.includes(resource) && request.method==="GET") {
@@ -826,8 +828,11 @@ export const onRequest = async ({request,env}:Context) => {
     if(resource==="athlete-photo-download"&&request.method==="GET"){
       if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de fotografias não está configurado."},503);
       if(!id)return json({error:"Identificador em falta."},400);
-      const found=await sql.query("SELECT photo_key FROM public.athletes WHERE id=$1::uuid",[id]);
-      if(!found.length||!found[0].photo_key)return json({error:"Fotografia não encontrada."},404);
+      const found=isCoach
+        ? await sql.query("SELECT a.photo_key FROM public.athletes a WHERE a.id=$1::uuid AND EXISTS (SELECT 1 FROM public.athlete_registrations r JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE r.athlete_id=a.id AND r.status='active' AND (sag.head_coach_id=$2::uuid OR sag.assistant_coach_id=$2::uuid))",[id,account.staff_id])
+        : await sql.query("SELECT photo_key FROM public.athletes WHERE id=$1::uuid",[id]);
+      if(!found.length)return json({error:isCoach?"Não tens acesso à fotografia deste atleta.":"Fotografia não encontrada."},403);
+      if(!found[0].photo_key)return json({error:"Fotografia não encontrada."},404);
       const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
       const download_url=await getSignedUrl(s3,new GetObjectCommand({Bucket:"powertogether-documents",Key:String(found[0].photo_key)}),{expiresIn:300});
       return Response.redirect(download_url,302);
