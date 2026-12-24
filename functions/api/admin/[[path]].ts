@@ -381,19 +381,20 @@ export const onRequest = async ({request,env}:Context) => {
         return json({game,athletes,agents:staffIds.map((id:unknown)=>id?staffMap.get(String(id))||null:null)});
       }
       if(resource==="competition-game-callup"){
+        await sql.query("CREATE TABLE IF NOT EXISTS public.competition_game_availability (game_id uuid NOT NULL REFERENCES public.competition_games(id) ON DELETE CASCADE, athlete_id uuid NOT NULL REFERENCES public.athletes(id) ON DELETE CASCADE, availability text NOT NULL DEFAULT 'available' CHECK (availability IN ('available','unavailable')), reason text, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(game_id,athlete_id))");
         const gameId=url.searchParams.get("game_id")||id;
         if(!gameId)return json({error:"Indica o jogo."},400);
         const game=await sql.query("SELECT cg.id,c.season_age_group_id,sag.season_id,sag.age_group_id,cg.status FROM public.competition_games cg JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id WHERE cg.id=$1::uuid",[gameId]);
         if(!game.length)return json({error:"Jogo não encontrado."},404);
         if(request.method==="GET"){
-          const rows=await sql.query("SELECT a.id,a.full_name,a.athlete_code,ar.availability,ar.availability_reason,ar.team_role,ar.jersey_number,(COALESCE(cgc.selected,false) AND ar.availability='available') AS selected FROM public.athlete_registrations ar JOIN public.athletes a ON a.id=ar.athlete_id LEFT JOIN public.competition_game_callups cgc ON cgc.game_id=$1::uuid AND cgc.athlete_id=a.id WHERE ar.season_id=$2::uuid AND ar.age_group_id=$3::uuid AND ar.status='active' AND a.status='active' ORDER BY a.full_name",[gameId,game[0].season_id,game[0].age_group_id]);
+          const rows=await sql.query("SELECT a.id,a.full_name,a.athlete_code,ar.availability AS registration_availability,ar.availability_reason AS registration_availability_reason,COALESCE(cga.availability,'available') AS game_availability,cga.reason AS game_availability_reason,CASE WHEN COALESCE(cga.availability,'available')='unavailable' THEN 'unavailable' ELSE ar.availability END AS availability,CASE WHEN COALESCE(cga.availability,'available')='unavailable' THEN cga.reason ELSE ar.availability_reason END AS availability_reason,ar.team_role,ar.jersey_number,(COALESCE(cgc.selected,false) AND ar.availability='available' AND COALESCE(cga.availability,'available')='available') AS selected FROM public.athlete_registrations ar JOIN public.athletes a ON a.id=ar.athlete_id LEFT JOIN public.competition_game_callups cgc ON cgc.game_id=$1::uuid AND cgc.athlete_id=a.id LEFT JOIN public.competition_game_availability cga ON cga.game_id=$1::uuid AND cga.athlete_id=a.id WHERE ar.season_id=$2::uuid AND ar.age_group_id=$3::uuid AND ar.status='active' AND a.status='active' ORDER BY a.full_name",[gameId,game[0].season_id,game[0].age_group_id]);
           return json(rows);
         }
         if(request.method==="PUT"){
           if(game[0].status==="played")return json({error:"Não é possível alterar a convocatória de um jogo realizado."},409);
           const body=await request.json() as {athlete_ids?:string[];staff_ids?:string[]};
           if(!Array.isArray(body.athlete_ids)||!Array.isArray(body.staff_ids))return json({error:"Indica os atletas e agentes desportivos convocados."},400);
-          const active=await sql.query("SELECT ar.athlete_id FROM public.athlete_registrations ar JOIN public.athletes a ON a.id=ar.athlete_id WHERE ar.season_id=$1::uuid AND ar.age_group_id=$2::uuid AND ar.status='active' AND a.status='active' AND ar.availability='available'",[game[0].season_id,game[0].age_group_id]);
+          const active=await sql.query("SELECT ar.athlete_id FROM public.athlete_registrations ar JOIN public.athletes a ON a.id=ar.athlete_id LEFT JOIN public.competition_game_availability cga ON cga.game_id=$3::uuid AND cga.athlete_id=ar.athlete_id WHERE ar.season_id=$1::uuid AND ar.age_group_id=$2::uuid AND ar.status='active' AND a.status='active' AND ar.availability='available' AND COALESCE(cga.availability,'available')='available'",[game[0].season_id,game[0].age_group_id,gameId]);
           const allowed=new Set(active.map((x:Record<string,unknown>)=>String(x.athlete_id)));
           const selected=[...new Set(body.athlete_ids.map(String))];
           if(selected.some(x=>!allowed.has(x)))return json({error:"A convocatória contém atletas que não estão inscritos e ativos neste escalão."},400);
