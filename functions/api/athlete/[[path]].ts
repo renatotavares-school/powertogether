@@ -22,6 +22,7 @@ export const onRequest=async({request,env}:Context)=>{
  }
  const url=new URL(request.url);const resource=url.pathname.split("/").filter(Boolean)[2]||"";
  try{
+  await sql.query("CREATE TABLE IF NOT EXISTS public.competition_game_availability (game_id uuid NOT NULL REFERENCES public.competition_games(id) ON DELETE CASCADE, athlete_id uuid NOT NULL REFERENCES public.athletes(id) ON DELETE CASCADE, availability text NOT NULL DEFAULT 'available' CHECK (availability IN ('available','unavailable')), reason text, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(game_id,athlete_id))");
   if(resource==="profile"&&request.method==="GET"){
    const athletes=await sql.query("SELECT id,full_name,birth_date,gender,license_number,inatel_number,email,phone,guardian_name,guardian_email,guardian_phone,photo_key FROM public.athletes WHERE id=$1::uuid",[athleteId]);
    if(!athletes.length)return json({error:"Ficha de atleta não encontrada."},404);
@@ -43,11 +44,21 @@ export const onRequest=async({request,env}:Context)=>{
    return json({next_game:games[0]||null});
   }
   if(resource==="games"&&request.method==="GET"){
-   const games=await sql.query("SELECT cg.*,c.name AS competition_name,s.name AS season_name,g.name AS age_group_name FROM public.competition_games cg JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.athlete_registrations r ON r.season_id=sag.season_id AND r.age_group_id=sag.age_group_id JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id WHERE r.athlete_id=$1::uuid AND r.status='active' ORDER BY cg.scheduled_at DESC",[athleteId]);
+   const games=await sql.query("SELECT cg.*,c.name AS competition_name,s.name AS season_name,g.name AS age_group_name,COALESCE(cga.availability,'available') AS game_availability,cga.reason AS game_availability_reason FROM public.competition_games cg JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.athlete_registrations r ON r.season_id=sag.season_id AND r.age_group_id=sag.age_group_id JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id LEFT JOIN public.competition_game_availability cga ON cga.game_id=cg.id AND cga.athlete_id=r.athlete_id WHERE r.athlete_id=$1::uuid AND r.status='active' ORDER BY cg.scheduled_at DESC",[athleteId]);
    return json(games);
   }
+  if(resource==="game-availability"&&request.method==="PUT"){
+   const body=await request.json() as {game_id?:string;availability?:string;reason?:string};
+   const gameId=String(body.game_id||"");const availability=String(body.availability||"");const reason=String(body.reason||"").trim();
+   if(!gameId||!["available","unavailable"].includes(availability))return json({error:"Indica o jogo e a disponibilidade."},400);
+   if(availability==="unavailable"&&!reason)return json({error:"Indica o motivo da indisponibilidade."},400);
+   const owned=await sql.query("SELECT cg.id FROM public.competition_games cg JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.athlete_registrations r ON r.season_id=sag.season_id AND r.age_group_id=sag.age_group_id WHERE cg.id=$1::uuid AND r.athlete_id=$2::uuid AND r.status='active' AND cg.status<>'played' LIMIT 1",[gameId,athleteId]);
+   if(!owned.length)return json({error:"Jogo não encontrado para as tuas inscrições ou já realizado."},403);
+   const saved=await sql.query("INSERT INTO public.competition_game_availability(game_id,athlete_id,availability,reason,updated_at) VALUES($1::uuid,$2::uuid,$3,$4,now()) ON CONFLICT(game_id,athlete_id) DO UPDATE SET availability=EXCLUDED.availability,reason=EXCLUDED.reason,updated_at=now() RETURNING availability,reason",[gameId,athleteId,availability,availability==="unavailable"?reason:null]);
+   return json(saved[0]);
+  }
   if(resource==="finance"&&request.method==="GET"){
-   const charges=await sql.query("SELECT fc.id,fc.charge_type,fc.description,fc.amount,fc.status,fc.due_date,fc.reference_month,fc.waiver_reason,fc.waived_at,COALESCE(SUM(pa.amount),0)::numeric AS amount_paid,(fc.amount-COALESCE(SUM(pa.amount),0))::numeric AS balance,COALESCE(json_agg(json_build_object('payment_id',p.id,'paid_at',p.paid_at,'amount',pa.amount,'method',p.method,'reference',p.reference)) FILTER(WHERE p.id IS NOT NULL),'[]'::json) AS payments FROM public.financial_charges fc JOIN public.athlete_registrations r ON r.id=fc.registration_id LEFT JOIN public.payment_allocations pa ON pa.charge_id=fc.id LEFT JOIN public.payments p ON p.id=pa.payment_id WHERE r.athlete_id=$1::uuid AND fc.status<>'cancelled' GROUP BY fc.id ORDER BY fc.due_date DESC",[athleteId]);
+   const charges=await sql.query("SELECT fc.id,fc.charge_type,fc.description,fc.amount,fc.status,fc.due_date,fc.reference_month,fc.waiver_reason,fc.waived_at,COALESCE(SUM(pa.amount),0)::numeric AS amount_paid,(fc.amount-COALESCE(SUM(pa.amount),0))::numeric AS balance,COALESCE(json_agg(json_build_object('payment_id',p.id,'paid_at',p.paid_at,'amount',pa.amount,'method',p.method,'reference',p.reference)) FILTER(WHERE p.id IS NOT NULL),'[]'::json) AS payments FROM public.financial_charges fc JOIN public.athlete_registrations r ON r.id=fc.registration_id LEFT JOIN public.payment_allocations pa ON pa.charge_id=fc.id LEFT JOIN public.payments p ON p.id=pa.payment_id WHERE r.athlete_id=$1::uuid AND fc.status<>'cancelled' GROUP BY fc.id ORDER BY fc.due_date ASC NULLS LAST,fc.created_at ASC",[athleteId]);
    return json(charges);
   }
   if(resource==="documents"&&request.method==="GET"){
