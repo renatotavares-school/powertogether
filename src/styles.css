@@ -484,3 +484,36 @@
 .equipment-order-detail-modal{width:min(740px,100%)}
 .equipment-order-detail-items th:nth-child(6),.equipment-order-detail-items td:nth-child(6){width:92px;max-width:92px;padding-left:9px;padding-right:9px}
 .equipment-order-detail-items th:nth-child(7),.equipment-order-detail-items td:nth-child(7){width:82px;max-width:82px;padding-left:9px;padding-right:9px}
+
+
+/* Equipment order price-edit table: fit all columns without overlap */
+.equipment-order-modal{width:min(1280px,calc(100vw - 32px));max-width:1280px}
+.equipment-order-price-edit .equipment-order-lines{width:100%;min-width:0;table-layout:fixed}
+.equipment-order-price-edit .equipment-order-lines th,
+.equipment-order-price-edit .equipment-order-lines td{padding:8px 6px;overflow-wrap:anywhere;word-break:normal;vertical-align:middle}
+.equipment-order-price-edit .equipment-order-lines th{white-space:normal;line-height:1.25;font-size:11px}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(1),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(1){width:19%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(2),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(2){width:9%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(3),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(3){width:6%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(4),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(4){width:6%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(5),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(5){width:18%;min-width:0;white-space:normal}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(6),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(6){width:9%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(7),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(7){width:17%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(8),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(8){width:11%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines th:nth-child(9),
+.equipment-order-price-edit .equipment-order-lines td:nth-child(9){width:5%;min-width:0}
+.equipment-order-price-edit .equipment-order-lines select,
+.equipment-order-price-edit .equipment-order-lines input{min-width:0;width:100%;max-width:100%;box-sizing:border-box;padding:6px 5px;font-size:12px}
+.equipment-order-price-edit .equipment-order-lines .equipment-line-quantity{min-width:0;width:100%;max-width:100%}
+.equipment-order-price-edit .equipment-line-personalization{gap:5px;min-width:0}
+.equipment-order-price-edit .equipment-line-personalization label{min-width:0;flex:1 1 0}
+.equipment-order-price-edit .equipment-line-personalization input{min-width:0}
+@media(max-width:900px){.equipment-order-price-edit .equipment-order-lines{min-width:980px}}
