@@ -633,3 +633,14 @@
 .athlete-availability-status.is-available .athlete-availability-dot{background:#20a464}
 .athlete-availability-status.is-unavailable{background:#fff0ef;color:#bd3732}
 .athlete-availability-status.is-unavailable .athlete-availability-dot{background:#d94b45}
+
+
+/* Athlete edit form: full-width identity fields and clear photo placeholder */
+.admin-form-grid>.admin-field.full{grid-column:1/-1!important;width:100%;max-width:100%;min-width:0}
+.admin-form-grid>.admin-field.full input,.admin-form-grid>.admin-field.full select,.admin-form-grid>.admin-field.full textarea{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box}
+.athlete-photo-editor{width:100%;box-sizing:border-box}
+.athlete-photo-editor-preview{overflow:hidden}
+.athlete-photo-editor-preview .athlete-photo-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:#8291a4}
+.athlete-photo-editor-preview .athlete-photo-placeholder small{font-size:9px;font-weight:600}
+.athlete-photo-editor-actions{flex:1}
+@media(min-width:601px){.admin-form-grid>.admin-field.full{grid-column:1/-1!important}}
