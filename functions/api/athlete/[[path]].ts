@@ -12,13 +12,12 @@ export const onRequest=async({request,env}:Context)=>{
  if(!env.DATABASE_URL)return json({error:"Base de dados indisponível."},500);
  const auth=request.headers.get("Authorization")||"";if(!auth.startsWith("Bearer "))return json({error:"Sessão não autenticada."},401);
  let userId:string;let tokenEmail="";try{const {payload}=await jwtVerify(auth.slice(7),jwks,{issuer});if(typeof payload.sub!=="string")return json({error:"Token inválido."},401);userId=payload.sub;tokenEmail=typeof payload.email==="string"?payload.email.trim().toLowerCase():"";}catch{return json({error:"Sessão expirada."},401);}
- const sql=neon(env.DATABASE_URL);const accountRows=await sql.query("SELECT role,status,athlete_id,phone FROM public.app_users WHERE user_id=$1::uuid",[userId]);
+ const sql=neon(env.DATABASE_URL);const accountRows=await sql.query("SELECT role,status,athlete_id FROM public.app_users WHERE user_id=$1::uuid",[userId]);
  if(!accountRows.length||accountRows[0].status!=="approved")return json({error:"A conta não tem acesso aprovado."},403);
- const account=accountRows[0];let athleteId=String(account.athlete_id||"");
+ let athleteId=String(accountRows[0].athlete_id||"");
  if(!athleteId){
-  const phone=String(account.phone||"").replace(/\\D/g,"");
-  const matches=await sql.query("SELECT id FROM public.athletes WHERE status='active' AND (($1<>'' AND lower(trim(coalesce(email,'')))=$1) OR ($2<>'' AND regexp_replace(coalesce(phone,''),'[^0-9]','','g')=$2))",[tokenEmail,phone]);
-  if(matches.length!==1)return json({error:matches.length>1?"Foram encontradas várias fichas de atleta associadas aos dados da conta. Contacta a administração.":"Não foi encontrada uma ficha de atleta associada a esta conta."},403);
+  const matches=tokenEmail?await sql.query("SELECT id FROM public.athletes WHERE status='active' AND lower(trim(coalesce(email,'')))=$1 LIMIT 2",[tokenEmail]):[];
+  if(matches.length!==1)return json({error:matches.length>1?"Foram encontradas várias fichas de atleta com este email. Contacta a administração.":"Não foi encontrada uma ficha de atleta associada a este email."},403);
   athleteId=String(matches[0].id);
  }
  const url=new URL(request.url);const resource=url.pathname.split("/").filter(Boolean)[2]||"";
