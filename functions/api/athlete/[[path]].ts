@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 interface Env { DATABASE_URL:string; AWS_ACCESS_KEY_ID?:string; AWS_SECRET_ACCESS_KEY?:string; AWS_ENDPOINT_URL_S3?:string; AWS_REGION?:string }
 interface Context { request:Request; env:Env }
@@ -23,6 +23,23 @@ export const onRequest=async({request,env}:Context)=>{
  const url=new URL(request.url);const resource=url.pathname.split("/").filter(Boolean)[2]||"";
  try{
   await sql.query("CREATE TABLE IF NOT EXISTS public.competition_game_availability (game_id uuid NOT NULL REFERENCES public.competition_games(id) ON DELETE CASCADE, athlete_id uuid NOT NULL REFERENCES public.athletes(id) ON DELETE CASCADE, availability text NOT NULL DEFAULT 'available' CHECK (availability IN ('available','unavailable')), reason text, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(game_id,athlete_id))");
+  if(resource==="photo-upload-url"&&request.method==="POST"){
+   if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de fotografias não está configurado."},503);
+   const body=await request.json() as {file_name?:string;content_type?:string};
+   if(!body.file_name||!body.content_type||!["image/jpeg","image/png","image/webp"].includes(body.content_type))return json({error:"Seleciona uma fotografia JPG, PNG ou WEBP."},400);
+   const safe=body.file_name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);const key="athlete-photos/"+athleteId+"/"+crypto.randomUUID()+"-"+safe;
+   const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+   const upload_url=await getSignedUrl(s3,new PutObjectCommand({Bucket:"powertogether-documents",Key:key,ContentType:body.content_type}),{expiresIn:300});
+   return json({upload_url,file_key:key,headers:{"Content-Type":body.content_type}});
+  }
+  if(resource==="photo-download"&&request.method==="GET"){
+   if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de fotografias não está configurado."},503);
+   const found=await sql.query("SELECT photo_key FROM public.athletes WHERE id=$1::uuid",[athleteId]);
+   if(!found.length||!found[0].photo_key)return json({error:"Ainda não existe uma fotografia associada à ficha."},404);
+   const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+   const download_url=await getSignedUrl(s3,new GetObjectCommand({Bucket:"powertogether-documents",Key:String(found[0].photo_key)}),{expiresIn:300});
+   return Response.redirect(download_url,302);
+  }
   if(resource==="profile"&&request.method==="GET"){
    const athletes=await sql.query("SELECT id,full_name,birth_date,gender,license_number,inatel_number,email,phone,guardian_name,guardian_email,guardian_phone,photo_key FROM public.athletes WHERE id=$1::uuid",[athleteId]);
    if(!athletes.length)return json({error:"Ficha de atleta não encontrada."},404);
@@ -30,7 +47,8 @@ export const onRequest=async({request,env}:Context)=>{
    return json({athlete:athletes[0],registrations});
   }
   if(resource==="profile"&&request.method==="PUT"){
-   const body=await request.json() as Record<string,unknown>;const fields=["full_name","birth_date","gender","email","phone","guardian_name","guardian_email","guardian_phone"];const keys=fields.filter(k=>Object.prototype.hasOwnProperty.call(body,k));
+   const body=await request.json() as Record<string,unknown>;const fields=["full_name","birth_date","gender","email","phone","guardian_name","guardian_email","guardian_phone","photo_key"];const keys=fields.filter(k=>Object.prototype.hasOwnProperty.call(body,k));
+   if(body.photo_key!==undefined&&!String(body.photo_key).startsWith("athlete-photos/"+athleteId+"/"))return json({error:"A fotografia não pertence à tua ficha."},403);
    if(!keys.length)return json({error:"Não foram enviados campos válidos."},400);
    if(body.email!==undefined&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email).trim())))return json({error:"Indica um email válido."},400);
    if(body.full_name!==undefined&&!String(body.full_name).trim())return json({error:"O nome é obrigatório."},400);
