@@ -1,0 +1,74 @@
+import { neon } from "@neondatabase/serverless";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+interface Env { DATABASE_URL:string; AWS_ACCESS_KEY_ID?:string; AWS_SECRET_ACCESS_KEY?:string; AWS_ENDPOINT_URL_S3?:string; AWS_REGION?:string }
+interface Context { request:Request; env:Env }
+const authBase="https://ep-patient-violet-bh2250ac.neonauth.c-10.eu-central-1.aws.neon.tech/powertogether/auth";
+const jwks=createRemoteJWKSet(new URL(authBase+"/.well-known/jwks.json"));
+const issuer=new URL(authBase).origin;
+const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+export const onRequest=async({request,env}:Context)=>{
+ if(!env.DATABASE_URL)return json({error:"Base de dados indisponível."},500);
+ const auth=request.headers.get("Authorization")||"";if(!auth.startsWith("Bearer "))return json({error:"Sessão não autenticada."},401);
+ let userId:string;try{const {payload}=await jwtVerify(auth.slice(7),jwks,{issuer});if(typeof payload.sub!=="string")return json({error:"Token inválido."},401);userId=payload.sub;}catch{return json({error:"Sessão expirada."},401);}
+ const sql=neon(env.DATABASE_URL);const accountRows=await sql.query("SELECT role,status,athlete_id FROM public.app_users WHERE user_id=$1::uuid",[userId]);
+ if(!accountRows.length||accountRows[0].status!=="approved"||!accountRows[0].athlete_id)return json({error:"A conta não está associada a um atleta aprovado."},403);
+ const athleteId=String(accountRows[0].athlete_id);const url=new URL(request.url);const resource=url.pathname.split("/").filter(Boolean)[2]||"";
+ try{
+  if(resource==="profile"&&request.method==="GET"){
+   const athletes=await sql.query("SELECT id,full_name,birth_date,gender,license_number,inatel_number,email,phone,guardian_name,guardian_email,guardian_phone,photo_key FROM public.athletes WHERE id=$1::uuid",[athleteId]);
+   if(!athletes.length)return json({error:"Ficha de atleta não encontrada."},404);
+   const registrations=await sql.query("SELECT r.id AS registration_id,r.season_id,r.age_group_id,r.registration_date,r.status,r.team_role,r.jersey_number,r.availability,r.availability_reason,s.name AS season_name,s.status AS season_status,g.name AS age_group_name FROM public.athlete_registrations r JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id WHERE r.athlete_id=$1::uuid AND r.status='active' ORDER BY s.start_date DESC",[athleteId]);
+   return json({athlete:athletes[0],registrations});
+  }
+  if(resource==="profile"&&request.method==="PUT"){
+   const body=await request.json() as Record<string,unknown>;const fields=["full_name","birth_date","gender","email","phone","guardian_name","guardian_email","guardian_phone"];const keys=fields.filter(k=>Object.prototype.hasOwnProperty.call(body,k));
+   if(!keys.length)return json({error:"Não foram enviados campos válidos."},400);
+   if(body.email!==undefined&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email).trim())))return json({error:"Indica um email válido."},400);
+   if(body.full_name!==undefined&&!String(body.full_name).trim())return json({error:"O nome é obrigatório."},400);
+   if(body.gender!==undefined&&!["F","M","Other"].includes(String(body.gender)))return json({error:"Género inválido."},400);
+   const values=keys.map(k=>body[k]===""?null:body[k]);const assignments=keys.map((k,i)=>k+"=$"+(i+1)).join(",");
+   const updated=await sql.query("UPDATE public.athletes SET "+assignments+",updated_at=now() WHERE id=$"+(keys.length+1)+"::uuid RETURNING id,full_name,birth_date,gender,license_number,inatel_number,email,phone,guardian_name,guardian_email,guardian_phone",[...values,athleteId]);
+   return json({athlete:updated[0],email_change_required:body.email!==undefined});
+  }
+  if(resource==="overview"&&request.method==="GET"){
+   const games=await sql.query("SELECT cg.*,c.name AS competition_name,s.name AS season_name,g.name AS age_group_name FROM public.competition_games cg JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.athlete_registrations r ON r.season_id=sag.season_id AND r.age_group_id=sag.age_group_id JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id WHERE r.athlete_id=$1::uuid AND r.status='active' AND cg.status='scheduled' AND cg.scheduled_at>=now() ORDER BY cg.scheduled_at LIMIT 1",[athleteId]);
+   return json({next_game:games[0]||null});
+  }
+  if(resource==="games"&&request.method==="GET"){
+   const games=await sql.query("SELECT cg.*,c.name AS competition_name,s.name AS season_name,g.name AS age_group_name FROM public.competition_games cg JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id JOIN public.athlete_registrations r ON r.season_id=sag.season_id AND r.age_group_id=sag.age_group_id JOIN public.seasons s ON s.id=sag.season_id JOIN public.age_groups g ON g.id=sag.age_group_id WHERE r.athlete_id=$1::uuid AND r.status='active' ORDER BY cg.scheduled_at DESC",[athleteId]);
+   return json(games);
+  }
+  if(resource==="finance"&&request.method==="GET"){
+   const charges=await sql.query("SELECT fc.id,fc.charge_type,fc.description,fc.amount,fc.status,fc.due_date,fc.reference_month,fc.waiver_reason,fc.waived_at,COALESCE(SUM(pa.amount),0)::numeric AS amount_paid,(fc.amount-COALESCE(SUM(pa.amount),0))::numeric AS balance,COALESCE(json_agg(json_build_object('payment_id',p.id,'paid_at',p.paid_at,'amount',pa.amount,'method',p.method,'reference',p.reference)) FILTER(WHERE p.id IS NOT NULL),'[]'::json) AS payments FROM public.financial_charges fc JOIN public.athlete_registrations r ON r.id=fc.registration_id LEFT JOIN public.payment_allocations pa ON pa.charge_id=fc.id LEFT JOIN public.payments p ON p.id=pa.payment_id WHERE r.athlete_id=$1::uuid AND fc.status<>'cancelled' GROUP BY fc.id ORDER BY fc.due_date DESC",[athleteId]);
+   return json(charges);
+  }
+  if(resource==="documents"&&request.method==="GET"){
+   const docs=await sql.query("SELECT d.*,dt.name AS document_type_name,r.season_id,s.name AS season_name FROM public.athlete_documents d JOIN public.required_documents dt ON dt.id=d.document_type_id JOIN public.athlete_registrations r ON r.id=d.registration_id JOIN public.seasons s ON s.id=r.season_id WHERE r.athlete_id=$1::uuid ORDER BY s.name DESC,dt.name",[athleteId]);
+   const types=await sql.query("SELECT id,name,description,is_required,requires_expiry FROM public.required_documents WHERE active=true ORDER BY name");
+   const registrations=await sql.query("SELECT r.id AS registration_id,r.season_id,s.name AS season_name FROM public.athlete_registrations r JOIN public.seasons s ON s.id=r.season_id WHERE r.athlete_id=$1::uuid AND r.status='active'",[athleteId]);
+   return json({documents:docs,types,registrations});
+  }
+  if(resource==="document-upload-url"&&request.method==="POST"){
+   if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de documentos não está configurado."},503);
+   const body=await request.json() as {registration_id?:string;file_name?:string;content_type?:string};
+   const owned=await sql.query("SELECT id FROM public.athlete_registrations WHERE id=$1::uuid AND athlete_id=$2::uuid AND status='active'",[body.registration_id,athleteId]);
+   if(!owned.length)return json({error:"Inscrição não encontrada."},403);
+   if(!body.registration_id||!body.file_name||!body.content_type||!["application/pdf","image/jpeg","image/png"].includes(body.content_type))return json({error:"Ficheiro inválido. Utiliza PDF, JPG ou PNG."},400);
+   const safe=body.file_name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);const key="athlete-documents/"+body.registration_id+"/"+crypto.randomUUID()+"-"+safe;
+   const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+   const upload_url=await getSignedUrl(s3,new PutObjectCommand({Bucket:"powertogether-documents",Key:key,ContentType:body.content_type}),{expiresIn:300});
+   return json({upload_url,file_key:key,headers:{"Content-Type":body.content_type}});
+  }
+  if(resource==="documents"&&request.method==="POST"){
+   const body=await request.json() as {registration_id?:string;document_type_id?:string;file_key?:string;file_name?:string;expiry_date?:string};
+   const owned=await sql.query("SELECT id FROM public.athlete_registrations WHERE id=$1::uuid AND athlete_id=$2::uuid AND status='active'",[body.registration_id,athleteId]);
+   if(!owned.length||!body.document_type_id||!body.file_key||!body.file_name)return json({error:"Inscrição ou documento inválido."},400);
+   if(!body.file_key.startsWith("athlete-documents/"+body.registration_id+"/"))return json({error:"O ficheiro não pertence a esta inscrição."},403);
+   const saved=await sql.query("INSERT INTO public.athlete_documents(registration_id,document_type_id,status,file_key,file_name,submitted_at,expiry_date) VALUES($1::uuid,$2::uuid,'submitted',$3,$4,now(),$5) ON CONFLICT(registration_id,document_type_id) DO UPDATE SET status='submitted',file_key=EXCLUDED.file_key,file_name=EXCLUDED.file_name,submitted_at=now(),expiry_date=EXCLUDED.expiry_date,validated_at=NULL,updated_at=now() RETURNING *",[body.registration_id,body.document_type_id,body.file_key,body.file_name,body.expiry_date||null]);
+   return json(saved[0],201);
+  }
+  return json({error:"Operação não suportada."},405);
+ }catch(e){return json({error:e instanceof Error?e.message:"Erro inesperado."},500);}
+};
