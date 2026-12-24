@@ -53,11 +53,9 @@ export default function App() {
       .then(data => {
         if (cancelled) return;
         setProfile(data);
-        if (data.role === "admin" && data.hasAthlete) setActiveArea(null);
-        else if (data.role === "admin") setActiveArea("admin");
-        else if (data.role === "sports_director" || data.role === "director_general") setActiveArea(null);
-        else if (data.hasAthlete) setActiveArea("athlete");
-        else setActiveArea(null);
+        if (data.hasAthlete && data.role !== "athlete") setActiveArea(null);
+        else if (data.role === "athlete" || data.hasAthlete) setActiveArea("athlete");
+        else setActiveArea("admin");
       })
       .catch(() => { if (!cancelled) setProfile(null); })
       .finally(() => { if (!cancelled) setProfileLoading(false); });
@@ -249,14 +247,14 @@ export default function App() {
     if (!profile || profile.status !== "approved") return <main className="loading-screen"><p>A tua conta ainda não tem acesso aprovado. Se já submeteste um pedido, aguarda a aprovação da administração.</p><button className="submit-button" onClick={handleSignOut}>Terminar sessão</button></main>;
     const hasAdmin = profile.role === "admin";
     const hasAthlete = Boolean(profile.hasAthlete);
-    if (hasAdmin && hasAthlete && !activeArea) return <main className="login-shell"><section className="form-panel" style={{width:"100%",minHeight:"100vh",justifyContent:"center"}}><div className="login-card"><div className="welcome-icon"><ShieldCheck size={21}/></div><p className="section-kicker">POWERTOGETHER</p><h2>Como pretendes entrar?</h2><p className="intro">Esta conta tem acesso de administrador e atleta. Escolhe a área que pretendes consultar.</p><button className="submit-button" type="button" onClick={()=>setActiveArea("admin")}>Entrar como Administrador <span>→</span></button><button className="submit-button" type="button" style={{marginTop:12}} onClick={()=>setActiveArea("athlete")}>Entrar como Atleta <span>→</span></button><button className="text-button" type="button" onClick={handleSignOut}>Terminar sessão</button></div></section></main>;
+    if (hasAthlete && profile.role !== "athlete" && !activeArea) return <main className="login-shell"><section className="form-panel" style={{width:"100%",minHeight:"100vh",justifyContent:"center"}}><div className="login-card"><div className="welcome-icon"><ShieldCheck size={21}/></div><p className="section-kicker">POWERTOGETHER</p><h2>Como pretendes entrar?</h2><p className="intro">Esta conta tem acesso à área de Atleta e à área de {profile.role === "admin" ? "Administrador" : profile.role === "sports_director" ? "Diretor Desportivo" : profile.role === "director_general" ? "Diretor Geral" : profile.role === "treasurer" ? "Tesouraria" : profile.role === "coach" ? "Treinador" : "Gestão"}. Escolhe o perfil que pretendes utilizar.</p><button className="submit-button" type="button" onClick={()=>setActiveArea("admin")}>Entrar como {profile.role === "admin" ? "Administrador" : profile.role === "sports_director" ? "Diretor Desportivo" : profile.role === "director_general" ? "Diretor Geral" : profile.role === "treasurer" ? "Tesoureiro" : profile.role === "coach" ? "Treinador" : "Gestor"} <span>→</span></button><button className="submit-button" type="button" style={{marginTop:12}} onClick={()=>setActiveArea("athlete")}>Entrar como Atleta <span>→</span></button><button className="text-button" type="button" onClick={handleSignOut}>Terminar sessão</button></div></section></main>;
     if (activeArea === "athlete") return <AthletePortal token={accessToken} userName={session.user.name || "Atleta"} userEmail={session.user.email} onSignOut={handleSignOut} onBack={hasAdmin?()=>setActiveArea("admin"):undefined} />;
-    if (profile.role === "sports_director") return <AdminPortal token={accessToken} userName={session.user.name || "Utilizador"} userEmail={session.user.email} onSignOut={handleSignOut} sportsDirector={true} readOnly={Boolean(profile.read_only)} />;
-    if (profile.role === "director_general") return <AdminPortal token={accessToken} userName={session.user.name || "Utilizador"} userEmail={session.user.email} onSignOut={handleSignOut} financeOnly={true} />;
-    if (profile.role === "treasurer") return <AdminPortal token={accessToken} userName={session.user.name || "Tesoureiro"} userEmail={session.user.email} onSignOut={handleSignOut} financeOnly={true} treasurer={true} />;
-    if (profile.role === "coach") return <AdminPortal token={accessToken} userName={session.user.name || "Treinador"} userEmail={session.user.email} onSignOut={handleSignOut} coach={true} />;
-    if (hasAdmin && activeArea === "admin") return <AdminPortal token={accessToken} userName={session.user.name || "Administrador"} userEmail={session.user.email} onSignOut={handleSignOut} />;
-    if (hasAdmin) return <AdminPortal token={accessToken} userName={session.user.name || "Administrador"} userEmail={session.user.email} onSignOut={handleSignOut} />;
+    if (activeArea !== "athlete" && profile.role === "sports_director") return <AdminPortal token={accessToken} userName={session.user.name || "Utilizador"} userEmail={session.user.email} onSignOut={handleSignOut} sportsDirector={true} readOnly={Boolean(profile.read_only)} />;
+    if (activeArea !== "athlete" && profile.role === "director_general") return <AdminPortal token={accessToken} userName={session.user.name || "Utilizador"} userEmail={session.user.email} onSignOut={handleSignOut} financeOnly={true} />;
+    if (activeArea !== "athlete" && profile.role === "treasurer") return <AdminPortal token={accessToken} userName={session.user.name || "Tesoureiro"} userEmail={session.user.email} onSignOut={handleSignOut} financeOnly={true} treasurer={true} />;
+    if (activeArea !== "athlete" && profile.role === "coach") return <AdminPortal token={accessToken} userName={session.user.name || "Treinador"} userEmail={session.user.email} onSignOut={handleSignOut} coach={true} />;
+    if ((hasAdmin || activeArea === "admin") && activeArea !== "athlete") return <AdminPortal token={accessToken} userName={session.user.name || "Administrador"} userEmail={session.user.email} onSignOut={handleSignOut} />;
+    if (hasAdmin && activeArea !== "athlete") return <AdminPortal token={accessToken} userName={session.user.name || "Administrador"} userEmail={session.user.email} onSignOut={handleSignOut} />;
     if (hasAthlete || profile.role === "athlete") return <AthletePortal token={accessToken} userName={session.user.name || "Atleta"} userEmail={session.user.email} onSignOut={handleSignOut} />;
     return <main className="loading-screen"><p>Não foi possível identificar os perfis autorizados para esta conta.</p><button className="text-button" onClick={handleSignOut}>Terminar sessão</button></main>;
   }
