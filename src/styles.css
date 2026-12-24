@@ -668,3 +668,9 @@
 .athlete-photo-select{display:inline-flex;align-items:center;gap:7px;position:relative;overflow:hidden;cursor:pointer}
 .athlete-photo-select input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 @media(max-width:600px){.athlete-profile-photo{align-items:flex-start}.athlete-profile-photo-preview{width:88px;height:88px;flex-basis:88px}.athlete-profile-form .form-grid>.athlete-profile-wide{grid-column:1/-1}}
+
+.admin-callup-player{display:inline-flex;align-items:center;gap:11px;min-width:0}
+.admin-callup-avatar{width:42px;height:42px;flex:0 0 42px;border-radius:50%;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:#edf3f8;color:#73859a;border:1px solid #dce5ed}
+.admin-callup-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.admin-callup-player-details{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.admin-callup-unavailable .admin-callup-avatar{opacity:.65}
