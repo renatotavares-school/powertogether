@@ -544,3 +544,7 @@
 .equipment-order-price-edit .equipment-order-lines td:nth-child(7){width:12%;min-width:0}
 .equipment-order-price-edit .equipment-order-lines th:nth-child(8),
 .equipment-order-price-edit .equipment-order-lines td:nth-child(8){width:7%;min-width:0}
+
+
+/* Compact checkbox for equipment payment exemption */
+.payment-waive-checkbox{width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;flex:0 0 16px!important;margin:0 2px 0 0!important;padding:0!important;accent-color:var(--primary,#2563eb);vertical-align:middle}
