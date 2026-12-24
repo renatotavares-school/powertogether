@@ -13,18 +13,22 @@ export const onRequest=async({request,env}:Context)=>{
   if(!env.DATABASE_URL)return json({error:"A ligação à base de dados não está configurada."},500);
   const authorization=request.headers.get("Authorization")||"";
   if(!authorization.startsWith("Bearer "))return json({error:"Sessão não autenticada."},401);
-  let userId:string;
-  try{const {payload}=await jwtVerify(authorization.slice(7),jwks,{issuer});if(typeof payload.sub!=="string")return json({error:"Token inválido."},401);userId=payload.sub;}
+  let userId:string;let tokenEmail="";
+  try{const {payload}=await jwtVerify(authorization.slice(7),jwks,{issuer});if(typeof payload.sub!=="string")return json({error:"Token inválido."},401);userId=payload.sub;tokenEmail=typeof payload.email==="string"?payload.email.trim().toLowerCase():"";}
   catch{return json({error:"Sessão expirada ou inválida. Inicia sessão novamente."},401);}
   const sql=neon(env.DATABASE_URL);
   const accountRows=await sql.query("SELECT role,status,staff_id,athlete_id,read_only FROM public.app_users WHERE user_id=$1::uuid",[userId]);
   if(!accountRows.length||accountRows[0].status!=="approved")return json({error:"A conta não tem acesso aprovado."},403);
   const account=accountRows[0],role=String(account.role),readOnly=Boolean(account.read_only);
-  const allowedRoles=["admin","director_general","sports_director","treasurer","athlete"]
+  const activeProfile=request.headers.get("X-Active-Profile")||role;
+  const isAthlete=activeProfile==="athlete";
+  const allowedRoles=["admin","director_general","sports_director","treasurer","athlete","coach"];
   if(!allowedRoles.includes(role))return json({error:"Este perfil não tem acesso à Gestão de Equipamentos."},403);
   if(readOnly&&request.method!=="GET")return json({error:"Esta conta tem permissões apenas de leitura."},403);
-  const isDirector=role==="sports_director";
-  const isAthlete=role==="athlete";
+  const isDirector=role==="sports_director"&&!isAthlete;
+  let athleteId=account.athlete_id?String(account.athlete_id):"";
+  if(isAthlete&&!athleteId&&tokenEmail){const matches=await sql.query("SELECT id FROM public.athletes WHERE lower(trim(coalesce(email,'')) )=$1 AND status='active' LIMIT 2",[tokenEmail]);if(matches.length===1)athleteId=String(matches[0].id);else if(matches.length>1)return json({error:"Existem várias fichas de atleta associadas ao email da conta. Contacta a administração."},409);}
+  if(isAthlete&&!athleteId)return json({error:"Não foi possível associar esta conta a uma ficha de atleta."},403);
   const canApprove=["admin","director_general","sports_director"].includes(role);
   const canManageCatalog=["admin","director_general","treasurer"].includes(role);
   const canProgress=["admin","director_general","treasurer"].includes(role);
@@ -33,7 +37,7 @@ export const onRequest=async({request,env}:Context)=>{
   const scopeFilter=isDirector?" AND (sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid)":"";
   const scopeParams=isDirector?[account.staff_id]:[];
   if(isDirector&&!account.staff_id)return json({error:"A conta não está associada a um registo de Diretor Desportivo."},403);
-  if(isAthlete&&!account.athlete_id)return json({error:"A conta não está associada a um atleta."},403);
+  
   try{
     await sql.query("ALTER TABLE public.equipment_order_items ADD COLUMN IF NOT EXISTS original_unit_price numeric(12,2), ADD COLUMN IF NOT EXISTS price_adjustment_reason text");
     await sql.query("ALTER TABLE public.equipment_orders ADD COLUMN IF NOT EXISTS price_adjustment_reason text");
@@ -174,7 +178,7 @@ export const onRequest=async({request,env}:Context)=>{
         const registrations=isDirector
           ?await sql.query("SELECT r.id AS registration_id,r.season_id,r.age_group_id,r.athlete_id,a.full_name AS athlete_name,s.name AS season_name,g.name AS age_group_name,sag.id AS season_age_group_id FROM public.athlete_registrations r JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE r.status='active' AND a.status='active' AND (sag.sports_director_id=$1::uuid OR sag.deputy_sports_director_id=$1::uuid) ORDER BY s.name DESC,g.name,a.full_name",[account.staff_id])
           :await sql.query("SELECT r.id AS registration_id,r.season_id,r.age_group_id,r.athlete_id,a.full_name AS athlete_name,s.name AS season_name,g.name AS age_group_name,sag.id AS season_age_group_id FROM public.athlete_registrations r JOIN public.athletes a ON a.id=r.athlete_id JOIN public.seasons s ON s.id=r.season_id JOIN public.age_groups g ON g.id=r.age_group_id JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE r.status='active' AND a.status='active' ORDER BY s.name DESC,g.name,a.full_name");
-        return json({orders:isAthlete?rows.filter((o:any)=>String(o.owner_athlete_id)===String(account.athlete_id)):rows,registrations:isAthlete?registrations.filter((r:any)=>String(r.athlete_id)===String(account.athlete_id)):registrations,can_approve:canApprove,can_manage_catalog:canManageCatalog});
+        return json({orders:isAthlete?rows.filter((o:any)=>String(o.owner_athlete_id)===athleteId):rows,registrations:isAthlete?registrations.filter((r:any)=>String(r.athlete_id)===athleteId):registrations,can_approve:canApprove,can_manage_catalog:canManageCatalog});
       }
       if(request.method==="POST"){
         const body=await request.json() as {registration_id?:string;notes?:string;requested_delivery_date?:string;items?:{catalog_item_id:string;size?:string;quantity:number;personalization?:Record<string,string>}[]};
@@ -183,7 +187,7 @@ export const onRequest=async({request,env}:Context)=>{
         if(items.length>30)return json({error:"Um pedido não pode exceder 30 linhas de artigos."},400);
         const reg=isDirector
           ?await sql.query("SELECT r.id,r.season_id,r.age_group_id FROM public.athlete_registrations r JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE r.id=$1::uuid AND r.status='active' AND (sag.sports_director_id=$2::uuid OR sag.deputy_sports_director_id=$2::uuid)",[registrationId,account.staff_id])
-          :await sql.query("SELECT id,season_id,age_group_id FROM public.athlete_registrations WHERE id=$1::uuid AND status='active'",[registrationId]);
+          :isAthlete?await sql.query("SELECT id,season_id,age_group_id FROM public.athlete_registrations WHERE id=$1::uuid AND athlete_id=$2::uuid AND status='active'",[registrationId,athleteId]):await sql.query("SELECT id,season_id,age_group_id FROM public.athlete_registrations WHERE id=$1::uuid AND status='active'",[registrationId]);
         if(!reg.length)return json({error:"A inscrição não existe ou está fora do teu âmbito."},403);
         const catalogIds=items.map(x=>String(x.catalog_item_id||""));
         const catalog=await sql.query("SELECT id,season_id,name,sizes,unit_price,customizable,personalization_fields FROM public.equipment_catalog WHERE id=ANY($1::uuid[]) AND active=true",[catalogIds]);
