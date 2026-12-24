@@ -62,6 +62,25 @@ export default function App() {
     return () => { cancelled = true; };
   }, [session]);
   
+  useEffect(() => {
+    if (!session?.user || profile?.status !== "approved") return;
+    const accessToken = session.session?.access_token || session.session?.token || "";
+    if (!accessToken) return;
+    const sendLog = (event_type: "session_start" | "activity") => {
+      void fetch("/api/admin/access-logs", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ event_type }),
+        keepalive: true,
+      }).catch(() => undefined);
+    };
+    sendLog("session_start");
+    const heartbeat = window.setInterval(() => {
+      if (document.visibilityState === "visible") sendLog("activity");
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(heartbeat);
+  }, [session, profile?.status]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
