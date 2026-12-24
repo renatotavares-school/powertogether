@@ -654,3 +654,17 @@
 .athlete-game-row>button{justify-self:end;align-self:center;white-space:nowrap;min-width:170px}
 @media(max-width:700px){.athlete-game-row{grid-template-columns:minmax(0,1fr) auto;column-gap:14px}.athlete-game-row>div:first-child{grid-column:1/-1}.athlete-game-row>div:nth-child(2){grid-column:1}.athlete-game-row>button{grid-column:2;grid-row:2;min-width:0;padding:0 12px}}
 @media(max-width:420px){.athlete-game-row{grid-template-columns:minmax(0,1fr)}.athlete-game-row>div:first-child,.athlete-game-row>div:nth-child(2),.athlete-game-row>button{grid-column:1;grid-row:auto}.athlete-game-row>button{justify-self:start}}
+
+/* Athlete self-service profile: photo controls and readable identity fields */
+.athlete-profile-form .form-grid>.athlete-profile-wide{grid-column:1/-1}
+.athlete-profile-form .form-grid>.athlete-profile-wide input{width:100%;min-width:0;box-sizing:border-box}
+.athlete-profile-photo{display:flex;align-items:center;gap:18px;margin:0 0 24px;padding:16px;border:1px solid #e6edf5;border-radius:10px;background:#fbfdff}
+.athlete-profile-photo-preview{width:112px;height:112px;flex:0 0 112px;overflow:hidden;border:1px solid #dfe7f0;border-radius:8px;background:#f1f5f9}
+.athlete-profile-photo-preview img{width:100%;height:100%;object-fit:cover}
+.athlete-profile-photo-preview>span{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:#8291a4}
+.athlete-profile-photo-preview small{font-size:10px}
+.athlete-profile-photo-actions{display:flex;flex-direction:column;align-items:flex-start;gap:7px;color:#43556d;font-size:12px}
+.athlete-profile-photo-actions p{margin:0;color:#8190a3;font-size:11px}
+.athlete-photo-select{display:inline-flex;align-items:center;gap:7px;position:relative;overflow:hidden;cursor:pointer}
+.athlete-photo-select input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+@media(max-width:600px){.athlete-profile-photo{align-items:flex-start}.athlete-profile-photo-preview{width:88px;height:88px;flex-basis:88px}.athlete-profile-form .form-grid>.athlete-profile-wide{grid-column:1/-1}}
