@@ -80,8 +80,11 @@ export const onRequest = async ({request,env}:Context) => {
     if(request.method!=="POST")return json({error:"Método não permitido."},405);
     if(!env.NEON_API_KEY)return json({error:"Falta configurar NEON_API_KEY no Cloudflare."},503);
     try{
-      const athletes=await sql.query("SELECT id,full_name,birth_date,email,guardian_email,status FROM public.athletes WHERE status='active' ORDER BY full_name");
-      const created:string[]=[],existing:string[]=[],skipped:{athlete:string;reason:string}[]=[],conflicts:{athlete:string;reason:string}[]=[];
+      const body=await request.json().catch(()=>({})) as {athlete_id?:string};
+      const athleteId=String(body.athlete_id||"").trim();
+      const athletes=athleteId?await sql.query("SELECT id,full_name,birth_date,email,guardian_email,status FROM public.athletes WHERE id=$1::uuid AND status='active' ORDER BY full_name",[athleteId]):await sql.query("SELECT id,full_name,birth_date,email,guardian_email,status FROM public.athletes WHERE status='active' ORDER BY full_name");
+      if(athleteId&&!athletes.length)return json({error:"Atleta não encontrado ou inativo."},404);
+      const created:string[]=[],existing:string[]=[],accountUsers:string[]=[],accountEmails:string[]=[],skipped:{athlete:string;reason:string}[]=[],conflicts:{athlete:string;reason:string}[]=[];
       const today=new Date();
       for(const athlete of athletes){
         const name=String(athlete.full_name||"").trim();
@@ -112,7 +115,7 @@ export const onRequest = async ({request,env}:Context) => {
             if(other.length){conflicts.push({athlete:name,reason:"O atleta já está associado a outra conta familiar."});continue;}
             await sql.query("INSERT INTO public.guardian_athletes(user_id,athlete_id) VALUES($1::uuid,$2::uuid) ON CONFLICT DO NOTHING",[authId,athlete.id]);
           }
-          existing.push(name);
+          existing.push(name);accountUsers.push(authId);accountEmails.push(email);
         }else{
           if(isMinor){
             const other=await sql.query("SELECT user_id FROM public.guardian_athletes WHERE athlete_id=$1::uuid LIMIT 1",[athlete.id]);
@@ -122,10 +125,10 @@ export const onRequest = async ({request,env}:Context) => {
           }else{
             await sql.query("INSERT INTO public.app_users(user_id,role,status,athlete_id,approved_by,approved_at) VALUES($1::uuid,'athlete','approved',$2::uuid,$3::uuid,now())",[authId,athlete.id,userId]);
           }
-          if(wasCreated)created.push(authId);else existing.push(name);
+          if(wasCreated)created.push(authId);else existing.push(name);accountUsers.push(authId);accountEmails.push(email);
         }
       }
-      return json({created_user_ids:created,created_count:created.length,existing_count:existing.length,skipped,conflicts});
+      return json({created_user_ids:created,account_user_ids:accountUsers,account_emails:accountEmails,created_count:created.length,existing_count:existing.length,skipped,conflicts});
     }catch(error){return json({error:error instanceof Error?error.message:"Não foi possível sincronizar os acessos dos atletas."},500);}
   }
   if(resource==="access-logs"){
