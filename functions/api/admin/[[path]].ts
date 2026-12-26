@@ -243,7 +243,7 @@ export const onRequest = async ({request,env}:Context) => {
           mailSocket=connect({hostname:String(cfg.smtp_host),port:Number(cfg.smtp_port)},{secureTransport:cfg.smtp_security==="tls"?"on":"starttls"});
           await mailSocket.opened;
           let reader=mailSocket.readable.getReader(),writer=mailSocket.writable.getWriter(),buffer="";
-          const read=async()=>{let response="";while(true){const idx=buffer.indexOf("\r\n");if(idx>=0){const line=buffer.slice(0,idx);buffer=buffer.slice(idx+2);response+=line+"\n";if(/^\\d{3} /.test(line))return response;if(!/^\\d{3}-/.test(line))throw new Error("Resposta SMTP inválida: "+line);continue;}const part=await reader.read();if(part.done)throw new Error("Ligação SMTP encerrada.");buffer+=new TextDecoder().decode(part.value);}};
+          const read=async()=>{let response="";while(true){const idx=buffer.indexOf("\r\n");if(idx>=0){const line=buffer.slice(0,idx);buffer=buffer.slice(idx+2);response+=line+"\n";if(/^\d{3} /.test(line))return response;if(!/^\d{3}-/.test(line))throw new Error("Resposta SMTP inválida: "+line);continue;}const part=await reader.read();if(part.done)throw new Error("Ligação SMTP encerrada.");buffer+=new TextDecoder().decode(part.value);}};
           const send=async(line:string)=>{await writer.write(new TextEncoder().encode(line+"\r\n"));return read();};
           const expect=(response:string,codes:number[])=>{if(!codes.includes(Number(response.slice(0,3))))throw new Error(response.trim().replace(/\n/g," "));};
           stage="saudação SMTP";expect(await read(),[220]);stage="EHLO";expect(await send("EHLO powertogether.pages.dev"),[250]);
