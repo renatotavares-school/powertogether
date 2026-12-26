@@ -23,7 +23,8 @@ export default function App() {
   const [resetNotice, setResetNotice] = useState("");
   const [registerMode,setRegisterMode]=useState(false);
   const [registerPhone,setRegisterPhone]=useState("");
-  const [profile,setProfile]=useState<{role:string;status:string;hasAthlete?:boolean;hasStaff?:boolean;read_only?:boolean}|null>(null);
+  const [profile,setProfile]=useState<{role:string;status:string;hasAthlete?:boolean;hasStaff?:boolean;read_only?:boolean;guardianAthletes?:{id:string;full_name:string;birth_date?:string|null}[]}|null>(null);
+  const [selectedGuardianAthlete,setSelectedGuardianAthlete]=useState("");
   const [activeArea,setActiveArea]=useState<"admin"|"athlete"|null>(null);
   const [profileLoading,setProfileLoading]=useState(false);
 
@@ -53,7 +54,8 @@ export default function App() {
       .then(data => {
         if (cancelled) return;
         setProfile(data);
-        if (data.hasAthlete && data.role !== "athlete") setActiveArea(null);
+        if (data.role === "guardian") { setActiveArea("athlete"); setSelectedGuardianAthlete(data.guardianAthletes?.length===1?data.guardianAthletes[0].id:""); }
+        else if (data.hasAthlete && data.role !== "athlete") setActiveArea(null);
         else if (data.role === "athlete" || data.hasAthlete) setActiveArea("athlete");
         else setActiveArea("admin");
       })
@@ -267,7 +269,13 @@ export default function App() {
     const role: string = String(profile.role);
     const hasAdmin = role === "admin";
     const hasAthlete = Boolean(profile.hasAthlete);
-    if (hasAthlete && role !== "athlete" && !activeArea) return <main className="login-shell"><section className="form-panel" style={{width:"100%",minHeight:"100vh",justifyContent:"center"}}><div className="login-card"><div className="welcome-icon"><ShieldCheck size={21}/></div><p className="section-kicker">POWERTOGETHER</p><h2>Como pretendes entrar?</h2><p className="intro">Esta conta tem acesso à área de Atleta e à área de {role === "admin" ? "Administrador" : role === "sports_director" ? "Diretor Desportivo" : role === "director_general" ? "Diretor Geral" : role === "treasurer" ? "Tesouraria" : role === "coach" ? "Treinador" : "Gestão"}. Escolhe o perfil que pretendes utilizar.</p><button className="submit-button" type="button" onClick={()=>setActiveArea("admin")}>Entrar como {role === "admin" ? "Administrador" : role === "sports_director" ? "Diretor Desportivo" : role === "director_general" ? "Diretor Geral" : role === "treasurer" ? "Tesoureiro" : role === "coach" ? "Treinador" : "Gestor"} <span>→</span></button><button className="submit-button" type="button" style={{marginTop:12}} onClick={()=>setActiveArea("athlete")}>Entrar como Atleta <span>→</span></button><button className="text-button" type="button" onClick={handleSignOut}>Terminar sessão</button></div></section></main>;
+    if (hasAthlete && role !== "athlete" && role !== "guardian" && !activeArea) return <main className="login-shell"><section className="form-panel" style={{width:"100%",minHeight:"100vh",justifyContent:"center"}}><div className="login-card"><div className="welcome-icon"><ShieldCheck size={21}/></div><p className="section-kicker">POWERTOGETHER</p><h2>Como pretendes entrar?</h2><p className="intro">Esta conta tem acesso à área de Atleta e à área de {role === "admin" ? "Administrador" : role === "sports_director" ? "Diretor Desportivo" : role === "director_general" ? "Diretor Geral" : role === "treasurer" ? "Tesouraria" : role === "coach" ? "Treinador" : "Gestão"}. Escolhe o perfil que pretendes utilizar.</p><button className="submit-button" type="button" onClick={()=>setActiveArea("admin")}>Entrar como {role === "admin" ? "Administrador" : role === "sports_director" ? "Diretor Desportivo" : role === "director_general" ? "Diretor Geral" : role === "treasurer" ? "Tesoureiro" : role === "coach" ? "Treinador" : "Gestor"} <span>→</span></button><button className="submit-button" type="button" style={{marginTop:12}} onClick={()=>setActiveArea("athlete")}>Entrar como Atleta <span>→</span></button><button className="text-button" type="button" onClick={handleSignOut}>Terminar sessão</button></div></section></main>;
+    if(role==="guardian"){
+      const linked=profile.guardianAthletes||[];
+      if(!linked.length)return <main className="loading-screen"><p>Não existem atletas ativos associados a esta conta. Contacta a administração.</p><button className="submit-button" onClick={handleSignOut}>Terminar sessão</button></main>;
+      if(!selectedGuardianAthlete||!linked.some(a=>a.id===selectedGuardianAthlete))return <main className="login-shell"><section className="form-panel" style={{width:"100%",minHeight:"100vh",justifyContent:"center"}}><div className="login-card"><div className="welcome-icon"><ShieldCheck size={21}/></div><p className="section-kicker">POWERTOGETHER · ÁREA FAMILIAR</p><h2>Selecionar atleta</h2><p className="intro">Escolhe o atleta cuja informação pretendes consultar.</p>{linked.map(a=><button key={a.id} className="submit-button" style={{marginTop:10}} type="button" onClick={()=>setSelectedGuardianAthlete(a.id)}>{a.full_name}<span>→</span></button>)}<button className="text-button" type="button" onClick={handleSignOut}>Terminar sessão</button></div></section></main>;
+      return <AthletePortal key={selectedGuardianAthlete} token={accessToken} userName={session.user.name||"Encarregado de Educação"} userEmail={session.user.email} onSignOut={handleSignOut} guardianMode={true} athleteId={selectedGuardianAthlete} />;
+    }
     if (activeArea === "athlete") return <AthletePortal token={accessToken} userName={session.user.name || "Atleta"} userEmail={session.user.email} onSignOut={handleSignOut} onBack={hasAdmin?()=>setActiveArea("admin"):undefined} />;
     if (role === "sports_director") return <AdminPortal token={accessToken} userName={session.user.name || "Utilizador"} userEmail={session.user.email} onSignOut={handleSignOut} sportsDirector={true} readOnly={Boolean(profile.read_only)} />;
     if (role === "director_general") return <AdminPortal token={accessToken} userName={session.user.name || "Utilizador"} userEmail={session.user.email} onSignOut={handleSignOut} financeOnly={true} />;
