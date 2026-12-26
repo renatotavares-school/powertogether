@@ -14,13 +14,25 @@ export const onRequest=async({request,env}:Context)=>{
  let userId:string;let tokenEmail="";try{const {payload}=await jwtVerify(auth.slice(7),jwks,{issuer});if(typeof payload.sub!=="string")return json({error:"Token inválido."},401);userId=payload.sub;tokenEmail=typeof payload.email==="string"?payload.email.trim().toLowerCase():"";}catch{return json({error:"Sessão expirada."},401);}
  const sql=neon(env.DATABASE_URL);const accountRows=await sql.query("SELECT role,status,athlete_id FROM public.app_users WHERE user_id=$1::uuid",[userId]);
  if(!accountRows.length||accountRows[0].status!=="approved")return json({error:"A conta não tem acesso aprovado."},403);
- let athleteId=String(accountRows[0].athlete_id||"");
- if(!athleteId){
-  const matches=tokenEmail?await sql.query("SELECT id FROM public.athletes WHERE status='active' AND lower(trim(coalesce(email,'')))=$1 LIMIT 2",[tokenEmail]):[];
-  if(matches.length!==1)return json({error:matches.length>1?"Foram encontradas várias fichas de atleta com este email. Contacta a administração.":"Não foi encontrada uma ficha de atleta associada a este email."},403);
-  athleteId=String(matches[0].id);
- }
  const url=new URL(request.url);const resource=url.pathname.split("/").filter(Boolean)[2]||"";
+ const role=String(accountRows[0].role||"");
+ const guardian=role==="guardian";
+ let athleteId=String(accountRows[0].athlete_id||"");
+ if(guardian){
+  const requested=url.searchParams.get("athlete_id")||"";
+  const linked=await sql.query("SELECT ga.athlete_id FROM public.guardian_athletes ga JOIN public.athletes a ON a.id=ga.athlete_id WHERE ga.user_id=$1::uuid AND a.status='active' AND ($2='' OR ga.athlete_id=$2::uuid) LIMIT 2",[userId,requested]);
+  if(!linked.length)return json({error:"Não tens acesso a este atleta ou a ficha está inativa."},403);
+  if(!requested&&linked.length>1)return json({error:"Seleciona um atleta da tua família."},400);
+  athleteId=String(linked[0].athlete_id);
+ }else{
+  if(!["athlete"].includes(role))return json({error:"Este perfil não tem acesso à área de atleta."},403);
+  if(!athleteId){
+   const matches=tokenEmail?await sql.query("SELECT id FROM public.athletes WHERE status='active' AND lower(trim(coalesce(email,'')))=$1 LIMIT 2",[tokenEmail]):[];
+   if(matches.length!==1)return json({error:matches.length>1?"Foram encontradas várias fichas de atleta com este email. Contacta a administração.":"Não foi encontrada uma ficha de atleta associada a este email."},403);
+   athleteId=String(matches[0].id);
+  }
+ }
+ if(guardian&&request.method!=="GET"&&resource!=="game-availability")return json({error:"Os encarregados de educação têm acesso apenas de consulta."},403);
  try{
   await sql.query("CREATE TABLE IF NOT EXISTS public.competition_game_availability (game_id uuid NOT NULL REFERENCES public.competition_games(id) ON DELETE CASCADE, athlete_id uuid NOT NULL REFERENCES public.athletes(id) ON DELETE CASCADE, availability text NOT NULL DEFAULT 'available' CHECK (availability IN ('available','unavailable')), reason text, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(game_id,athlete_id))");
   if(resource==="photo-upload-url"&&request.method==="POST"){
