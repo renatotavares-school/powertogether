@@ -237,8 +237,8 @@ export const onRequest = async ({request,env}:Context) => {
           const packed=Uint8Array.from(atob(String(cfg.smtp_password_encrypted)),ch=>ch.charCodeAt(0));
           const keyMaterial=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.SMTP_ENCRYPTION_KEY));
           const key=await crypto.subtle.importKey("raw",keyMaterial,{name:"AES-GCM"},false,["decrypt"]);
-          const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:packed.slice(0,12)},key,packed.slice(12));
-          const password=new TextDecoder().decode(plain);
+          const decryptedPassword=await crypto.subtle.decrypt({name:"AES-GCM",iv:packed.slice(0,12)},key,packed.slice(12));
+          const password=new TextDecoder().decode(decryptedPassword);
           stage="ligação SMTP";
           mailSocket=connect({hostname:String(cfg.smtp_host),port:Number(cfg.smtp_port)},{secureTransport:cfg.smtp_security==="tls"?"on":"starttls"});
           await mailSocket.opened;
