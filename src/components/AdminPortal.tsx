@@ -28,7 +28,7 @@ const baseFields: Record<ModuleKey, Field[]> = {
     {key:"max_birth_year",label:"Ano de nascimento mais recente",type:"number"},{key:"description",label:"Descrição",type:"textarea"},
   ],
   "season-age-groups": [{key:"season_id",label:"Época",type:"select",required:true},{key:"age_group_id",label:"Escalão",type:"select",required:true},
-    {key:"head_coach_id",label:"Treinador principal",type:"select"},{key:"assistant_coach_id",label:"Treinador adjunto",type:"select"},
+    {key:"head_coach_id",label:"Treinador principal",type:"select"},{key:"assistant_coach_id",label:"Treinador adjunto",type:"select"},{key:"assistant_coach_2_id",label:"Treinador adjunto 2",type:"select"},
     {key:"sports_director_id",label:"Diretor desportivo",type:"select"},{key:"deputy_sports_director_id",label:"Sub-diretor desportivo",type:"select"},
     {key:"registration_fee",label:"Valor da inscrição (€)",type:"number"},{key:"monthly_fee",label:"Valor da mensalidade (€)",type:"number"},
     {key:"monthly_enabled",label:"Tem mensalidades?",type:"select",options:[{value:"true",label:"Sim"},{value:"false",label:"Não"}]},
@@ -683,7 +683,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
   const directorBirthRanges=seasonGroups.filter(x=>x.min_birth_year!=null&&x.max_birth_year!=null);
   const filtered=rows.filter(row=>JSON.stringify(row).toLocaleLowerCase("pt-PT").includes(query.toLocaleLowerCase("pt-PT"))&&(active!=="registrations"||((!registrationSeason||String(row.season_id)===registrationSeason)&&(!registrationGroup||String(row.age_group_id)===registrationGroup)))&&(active!=="athletes"||!sportsDirector||(row.birth_date&&directorBirthRanges.some(scope=>{const year=Number(String(row.birth_date).slice(0,4));return year>=Math.min(Number(scope.min_birth_year),Number(scope.max_birth_year))&&year<=Math.max(Number(scope.min_birth_year),Number(scope.max_birth_year));}))));
   const labelFor=(field:Field,value:unknown,row:Row)=>{
-    const special:Record<string,unknown>={"season_id":row.season_name,"age_group_id":row.age_group_name,"athlete_id":row.athlete_name,"head_coach_id":row.head_coach_name,"assistant_coach_id":row.assistant_coach_name,"sports_director_id":row.sports_director_name,"deputy_sports_director_id":row.deputy_sports_director_name};
+    const special:Record<string,unknown>={"season_id":row.season_name,"age_group_id":row.age_group_name,"athlete_id":row.athlete_name,"head_coach_id":row.head_coach_name,"assistant_coach_id":row.assistant_coach_name,"assistant_coach_2_id":row.assistant_coach_2_name,"sports_director_id":row.sports_director_name,"deputy_sports_director_id":row.deputy_sports_director_name};
     if(field.key==="registration_id")return displayValue(row.athlete_name?`${row.athlete_name} · ${row.season_name}`:value);
     if(field.key==="document_type_id")return displayValue(row.document_type_name||value);
     if(field.key in special)return displayValue(special[field.key]);
@@ -707,7 +707,7 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
     }
     if(field.key==="registration_id")return [{value:"",label:"Selecionar inscrição..."},...registrationsForOptions.map(x=>({value:x.id,label:`${x.athlete_name} · ${x.season_name} · ${x.age_group_name}`}))];
     if(field.key==="document_type_id")return [{value:"",label:"Selecionar documento..."},...documentTypes.filter(x=>x.active!==false).map(x=>({value:x.id,label:String(x.name)}))];
-    if(["head_coach_id","assistant_coach_id","sports_director_id","deputy_sports_director_id"].includes(field.key)){const expectedRole=["head_coach_id","assistant_coach_id"].includes(field.key)?"Treinador":"Diretor Desportivo";return [{value:"",label:"Não atribuído"},...staff.filter(x=>x.status==="active"&&x.role_title===expectedRole).map(x=>({value:x.id,label:`${x.first_name} ${x.last_name}`}))];}
+    if(["head_coach_id","assistant_coach_id","assistant_coach_2_id","sports_director_id","deputy_sports_director_id"].includes(field.key)){const expectedRole=["head_coach_id","assistant_coach_id","assistant_coach_2_id"].includes(field.key)?"Treinador":"Diretor Desportivo";return [{value:"",label:"Não atribuído"},...staff.filter(x=>x.status==="active"&&x.role_title===expectedRole).map(x=>({value:x.id,label:`${x.first_name} ${x.last_name}`}))];}
     return field.options;
   }
   return <main className="admin-shell">
