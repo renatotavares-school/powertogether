@@ -401,7 +401,7 @@ export const onRequest = async ({request,env}:Context) => {
         if(!rows.length)return json({error:"Jogo não encontrado."},404);
         const game=rows[0];
         const athletes=await sql.query("SELECT a.full_name,a.inatel_number,ar.jersey_number,ar.team_role FROM public.competition_game_callups cgc JOIN public.athletes a ON a.id=cgc.athlete_id JOIN public.athlete_registrations ar ON ar.athlete_id=a.id JOIN public.competition_games cg ON cg.id=cgc.game_id JOIN public.competitions c ON c.id=cg.competition_id JOIN public.season_age_groups sag ON sag.id=c.season_age_group_id AND sag.season_id=ar.season_id AND sag.age_group_id=ar.age_group_id LEFT JOIN public.competition_game_availability cga ON cga.game_id=cgc.game_id AND cga.athlete_id=a.id WHERE cgc.game_id=$1::uuid AND cgc.selected=true AND ar.availability='available' AND COALESCE(cga.availability,'available')='available' ORDER BY a.full_name",[gameId]);
-        const staffIds=[game.head_coach_id,game.assistant_coach_id,game.sports_director_id,game.deputy_sports_director_id];
+        const staffIds=[game.head_coach_id,game.assistant_coach_id,game.assistant_coach_2_id,game.sports_director_id,game.deputy_sports_director_id];
         const staffRows=staffIds.filter(Boolean).length?await sql.query("SELECT st.id,st.first_name,st.last_name,st.inatel_number,COALESCE(gsc.selected,false) AS selected FROM public.staff st LEFT JOIN public.competition_game_staff_callups gsc ON gsc.staff_id=st.id AND gsc.game_id=$2::uuid WHERE st.id=ANY($1::uuid[])",[staffIds.filter(Boolean),gameId]):[];
         const staffMap=new Map(staffRows.map((x:Record<string,unknown>)=>[String(x.id),x]));
         return json({game,athletes,agents:staffIds.map((id:unknown)=>id?staffMap.get(String(id))||null:null)});
@@ -426,8 +426,8 @@ export const onRequest = async ({request,env}:Context) => {
           if(selected.some(x=>!allowed.has(x)))return json({error:"A convocatória contém atletas que não estão inscritos e ativos neste escalão."},400);
           await sql.query("DELETE FROM public.competition_game_callups WHERE game_id=$1::uuid",[gameId]);
           if(selected.length)await sql.query("INSERT INTO public.competition_game_callups(game_id,athlete_id,selected) SELECT $1::uuid,unnest($2::uuid[]),true",[gameId,selected]);
-          const assigned=await sql.query("SELECT head_coach_id,assistant_coach_id,sports_director_id,deputy_sports_director_id FROM public.season_age_groups WHERE id=(SELECT c.season_age_group_id FROM public.competitions c JOIN public.competition_games cg ON cg.competition_id=c.id WHERE cg.id=$1::uuid)",[gameId]);
-          const allowedStaff=new Set([assigned[0]?.head_coach_id,assigned[0]?.assistant_coach_id,assigned[0]?.sports_director_id,assigned[0]?.deputy_sports_director_id].filter(Boolean).map(String));
+          const assigned=await sql.query("SELECT head_coach_id,assistant_coach_id,assistant_coach_2_id,sports_director_id,deputy_sports_director_id FROM public.season_age_groups WHERE id=(SELECT c.season_age_group_id FROM public.competitions c JOIN public.competition_games cg ON cg.competition_id=c.id WHERE cg.id=$1::uuid)",[gameId]);
+          const allowedStaff=new Set([assigned[0]?.head_coach_id,assigned[0]?.assistant_coach_id,assigned[0]?.assistant_coach_2_id,assigned[0]?.sports_director_id,assigned[0]?.deputy_sports_director_id].filter(Boolean).map(String));
           const selectedStaff=[...new Set(body.staff_ids.map(String))];
           if(selectedStaff.some(x=>!allowedStaff.has(x)))return json({error:"A seleção contém elementos que não estão atribuídos a esta equipa."},400);
           await sql.query("DELETE FROM public.competition_game_staff_callups WHERE game_id=$1::uuid",[gameId]);
