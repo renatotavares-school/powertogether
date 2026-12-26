@@ -225,6 +225,47 @@ export const onRequest = async ({request,env}:Context) => {
   }
   if (resource==="users") {
     try {
+      if(request.method==="POST" && parts[4]==="resend-invitation"){
+        if(!id)return json({error:"Identificador do utilizador em falta."},400);
+        const targets=await sql.query('SELECT n.id,n.name,n.email,COALESCE(u.status,\'pending\') AS status FROM neon_auth."user" n LEFT JOIN public.app_users u ON u.user_id=n.id WHERE n.id=$1::uuid',[id]);
+        if(!targets.length)return json({error:"Utilizador não encontrado."},404);
+        const target=targets[0];
+        const settings=await sql.query("SELECT smtp_host,smtp_port,smtp_security,sender_name,sender_email,smtp_username,smtp_password_encrypted FROM public.email_settings WHERE id=1");
+        if(!settings.length||!settings[0].smtp_password_encrypted||!env.SMTP_ENCRYPTION_KEY)return json({error:"O serviço SMTP não está configurado. Verifica as Configurações de email."},503);
+        const cfg=settings[0];let mailSocket:ReturnType<typeof connect>|undefined;let stage="desencriptação das credenciais SMTP";
+        try{
+          const packed=Uint8Array.from(atob(String(cfg.smtp_password_encrypted)),ch=>ch.charCodeAt(0));
+          const keyMaterial=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.SMTP_ENCRYPTION_KEY));
+          const key=await crypto.subtle.importKey("raw",keyMaterial,{name:"AES-GCM"},false,["decrypt"]);
+          const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:packed.slice(0,12)},key,packed.slice(12));
+          const password=new TextDecoder().decode(plain);
+          stage="ligação SMTP";
+          mailSocket=connect({hostname:String(cfg.smtp_host),port:Number(cfg.smtp_port)},{secureTransport:cfg.smtp_security==="tls"?"on":"starttls"});
+          await mailSocket.opened;
+          let reader=mailSocket.readable.getReader(),writer=mailSocket.writable.getWriter(),buffer="";
+          const read=async()=>{let response="";while(true){const idx=buffer.indexOf("\\r\\n");if(idx>=0){const line=buffer.slice(0,idx);buffer=buffer.slice(idx+2);response+=line+"\\n";if(/^\\d{3} /.test(line))return response;if(!/^\\d{3}-/.test(line))throw new Error("Resposta SMTP inválida: "+line);continue;}const part=await reader.read();if(part.done)throw new Error("Ligação SMTP encerrada.");buffer+=new TextDecoder().decode(part.value);}};
+          const send=async(line:string)=>{await writer.write(new TextEncoder().encode(line+"\\r\\n"));return read();};
+          const expect=(response:string,codes:number[])=>{if(!codes.includes(Number(response.slice(0,3))))throw new Error(response.trim().replace(/\\n/g," "));};
+          stage="saudação SMTP";expect(await read(),[220]);stage="EHLO";expect(await send("EHLO powertogether.pages.dev"),[250]);
+          if(cfg.smtp_security==="starttls"){stage="STARTTLS";expect(await send("STARTTLS"),[220]);reader.releaseLock();writer.releaseLock();mailSocket=mailSocket.startTls();await mailSocket.opened;reader=mailSocket.readable.getReader();writer=mailSocket.writable.getWriter();buffer="";stage="EHLO após TLS";expect(await send("EHLO powertogether.pages.dev"),[250]);}
+          stage="autenticação SMTP";expect(await send("AUTH LOGIN"),[334]);expect(await send(btoa(String(cfg.smtp_username))),[334]);expect(await send(btoa(password)),[235]);
+          stage="destinatário SMTP";expect(await send("MAIL FROM:<"+String(cfg.sender_email)+">"),[250]);expect(await send("RCPT TO:<"+String(target.email)+">"),[250]);expect(await send("DATA"),[354]);
+          const appUrl="https://powertogether.pages.dev/";
+          const safeName=String(target.name||"");
+          const esc=(v:string)=>v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+          const subject="Powertogether - Acesso ao portal";
+          const plain="Olá "+safeName+",\\n\\nRelembramos que foi criada uma conta de acesso ao portal Powertogether com este endereço de email.\\n\\nPara definires ou recuperares a tua password, abre "+appUrl+" e seleciona «Esqueci-me da password» no ecrã de início de sessão. Será enviado um email seguro com a ligação para criares a tua password.\\n\\nPodes também entrar diretamente na aplicação através deste endereço: "+appUrl+"\\n\\nSe não estavas à espera desta comunicação, podes ignorá-la.\\n\\nCom os melhores cumprimentos,\\nPowertogether";
+          const html='<div style="font-family:Arial,sans-serif;color:#1f2937;max-width:600px;margin:0 auto;padding:24px"><h2 style="color:#1769aa">Bem-vindo à Powertogether</h2><p>Olá '+esc(safeName)+',</p><p>Foi criada uma conta de acesso ao portal Powertogether com este endereço de email.</p><p>Para definires ou recuperares a tua password, abre a aplicação e seleciona <strong>«Esqueci-me da password»</strong> no ecrã de início de sessão. Receberás uma mensagem segura para criares a tua password.</p><p><a href="'+appUrl+'" style="display:inline-block;background:#1769aa;color:#ffffff;text-decoration:none;padding:13px 24px;border-radius:6px;font-weight:bold">Abrir a aplicação Powertogether</a></p><p>Se o botão não funcionar, utiliza este endereço: <a href="'+appUrl+'">'+appUrl+'</a></p><p style="color:#6b7280;font-size:13px">Se não estavas à espera desta comunicação, podes ignorá-la.</p><p>Com os melhores cumprimentos,<br><strong>Powertogether</strong></p></div>';
+          const boundary="powertogether_"+crypto.randomUUID().replace(/-/g,"");
+          const encodedSubject="=?UTF-8?B?"+btoa(unescape(encodeURIComponent(subject)))+"?=";
+          const encodedPlain=btoa(unescape(encodeURIComponent(plain))).match(/.{1,76}/g)?.join("\\r\\n")||"";
+          const encodedHtml=btoa(unescape(encodeURIComponent(html))).match(/.{1,76}/g)?.join("\\r\\n")||"";
+          const fromName="=?UTF-8?B?"+btoa(unescape(encodeURIComponent(String(cfg.sender_name))))+"?=";
+          const mail=["From: "+fromName+" <"+String(cfg.sender_email)+">","To: <"+String(target.email)+">","Subject: "+encodedSubject,"MIME-Version: 1.0",'Content-Type: multipart/alternative; boundary="'+boundary+'"',"","--"+boundary,"Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","","",encodedPlain,"--"+boundary,"Content-Type: text/html; charset=UTF-8","Content-Transfer-Encoding: base64","","",encodedHtml,"--"+boundary+"--"].join("\\r\\n");
+          stage="envio do email";expect(await send(mail+"\\r\\n."),[250]);stage="encerramento";try{await send("QUIT");}catch{}await reader.cancel().catch(()=>{});await writer.close().catch(()=>{});await mailSocket.close();
+          return json({success:true,email_sent:true,email:target.email});
+        }catch(mailError){if(mailSocket){try{await mailSocket.close();}catch{}}const detail=mailError instanceof Error?mailError.message:"Erro SMTP desconhecido.";return json({error:"Não foi possível enviar o email ("+stage+"): "+detail},502);}
+      }
       if(request.method==="GET"){
         const [users,staffRows,athleteRows]=await Promise.all([
           sql.query(`SELECT n.id AS user_id,n.name,n.email,n."createdAt" AS created_at,COALESCE(u.role,'pending') AS role,COALESCE(u.status,'pending') AS status,u.staff_id,u.athlete_id,u.phone,u.read_only,u.approved_at,u.approved_by,s.first_name AS staff_first_name,s.last_name AS staff_last_name,s.role_title,a.full_name AS athlete_full_name,approver.name AS approved_by_name FROM neon_auth."user" n LEFT JOIN public.app_users u ON u.user_id=n.id LEFT JOIN public.staff s ON s.id=u.staff_id LEFT JOIN public.athletes a ON a.id=u.athlete_id LEFT JOIN neon_auth."user" approver ON approver.id=u.approved_by ORDER BY n."createdAt" DESC`),
