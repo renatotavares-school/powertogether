@@ -700,7 +700,7 @@
 .admin-table.power-assignment-table th:nth-child(7),.admin-table.power-assignment-table td:nth-child(7){width:17%}
 .admin-table.power-assignment-table th:nth-child(8),.admin-table.power-assignment-table td:nth-child(8){width:22%}
 .admin-table.power-assignment-table .power-assignment-status{max-width:100%;white-space:normal;line-height:1.35}
-.admin-table.power-assignment-table td.admin-row-actions{white-space:normal;text-align:right}
+.admin-table.power-assignment-table th:nth-child(8){text-align:center}.admin-table.power-assignment-table td.admin-row-actions{white-space:normal;text-align:center;vertical-align:middle}.admin-table.power-assignment-table td.admin-row-actions button.power-assignment-action{display:flex!important;margin:2px auto!important}
 .admin-table.power-assignment-table .admin-row-actions button.power-assignment-action{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:auto!important;min-width:142px!important;height:auto!important;min-height:36px!important;margin:2px 0 2px 4px!important;padding:9px 12px!important;border:0!important;border-radius:7px!important;background:#0876df!important;color:#fff!important;box-shadow:0 4px 10px rgba(8,118,223,.18)!important;font-size:12px!important;font-weight:700!important;line-height:1.2!important;white-space:normal!important;text-align:center!important;cursor:pointer}
 .admin-table.power-assignment-table .admin-row-actions button.power-assignment-action:hover{background:#0567c7!important;color:#fff!important}
 @media(max-width:850px){.admin-table.power-assignment-table{min-width:850px}}
