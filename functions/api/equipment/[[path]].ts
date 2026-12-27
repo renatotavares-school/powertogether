@@ -368,7 +368,7 @@ export const onRequest=async({request,env}:Context)=>{
                 WHEN (SELECT count(*) FROM locked) <> (SELECT count(*) FROM input) THEN 'Um dos equipamentos selecionados já não existe.'
                 WHEN EXISTS (SELECT 1 FROM locked WHERE available_quantity < quantity OR NOT active) THEN 'Stock insuficiente para um dos equipamentos selecionados.'
                 WHEN EXISTS (SELECT 1 FROM locked WHERE personalized AND quantity <> 1) THEN 'Equipamentos individualizados só podem ser atribuídos unidade a unidade.'
-                WHEN EXISTS (SELECT 1 FROM public.power_equipment_assignments a JOIN input i ON i.stock_id=a.stock_id WHERE a.season_id=$2::uuid AND a.age_group_id=$3::uuid) THEN 'Este equipamento já está atribuído a esta época e escalão.'
+                WHEN EXISTS (SELECT 1 FROM public.power_equipment_assignments a JOIN input i ON i.stock_id=a.stock_id JOIN public.power_equipment_stock p ON p.id=a.stock_id AND p.personalized=true WHERE a.season_id=$2::uuid AND a.age_group_id=$3::uuid) THEN 'Este equipamento personalizado já está atribuído a esta época e escalão.'
                 ELSE NULL
               END AS error
               FROM assignment_locks
@@ -415,8 +415,8 @@ export const onRequest=async({request,env}:Context)=>{
             ),
             validation AS (
               SELECT CASE
-                WHEN EXISTS (SELECT 1 FROM public.power_equipment_assignments WHERE stock_id=$1::uuid AND season_id=$2::uuid AND age_group_id=$3::uuid)
-                  THEN 'Este equipamento já está atribuído a esta época e escalão.'
+                WHEN EXISTS (SELECT 1 FROM public.power_equipment_assignments a JOIN public.power_equipment_stock p ON p.id=a.stock_id AND p.personalized=true WHERE a.stock_id=$1::uuid AND a.season_id=$2::uuid AND a.age_group_id=$3::uuid)
+                  THEN 'Este equipamento personalizado já está atribuído a esta época e escalão.'
                 WHEN NOT EXISTS (SELECT 1 FROM stock WHERE active=true AND available_quantity >= $5)
                   THEN 'Stock disponível insuficiente.'
                 ELSE NULL
