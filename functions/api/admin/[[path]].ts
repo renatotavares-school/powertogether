@@ -75,6 +75,17 @@ export const onRequest = async ({request,env}:Context) => {
   } else if(account.role!=="admin" && !(((((resource==="registrations" || resource==="season-age-groups") && request.method==="GET" && ["director_general","coach"].includes(String(account.role))) || (["competitions","competition-games"].includes(resource) && ["GET","POST","PUT","DELETE"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))) || (resource==="competition-game-sheet" && request.method==="GET" && ["coach","sports_director"].includes(String(account.role))) || (resource==="competition-game-callup" && ["GET","PUT"].includes(request.method) && ["coach","sports_director"].includes(String(account.role))) || (resource==="coach-dashboard" && request.method==="GET" && String(account.role)==="coach"))))) {
     return json({error:"Não tens permissões de administrador."},403);
   }
+  if(resource==="athlete-access-status"){
+    if(account.role!=="admin")return json({error:"Apenas o administrador pode consultar o estado dos acessos."},403);
+    if(request.method!=="GET")return json({error:"Método não permitido."},405);
+    if(!id)return json({error:"Identificador do atleta em falta."},400);
+    try{
+      const rows=await sql.query("SELECT au.role,au.status,n.email FROM public.app_users au LEFT JOIN neon_auth.\"user\" n ON n.id=au.user_id WHERE (au.role='athlete' AND au.athlete_id=$1::uuid) OR (au.role='guardian' AND EXISTS (SELECT 1 FROM public.guardian_athletes ga WHERE ga.user_id=au.user_id AND ga.athlete_id=$1::uuid)) ORDER BY CASE WHEN au.status='approved' THEN 0 ELSE 1 END LIMIT 1",[id]);
+      const row=rows[0];
+      const active=Boolean(row&&row.status==="approved");
+      return json({active,label:active?"Acesso ativo":row?"Acesso "+String(row.status||"inativo"):"Sem acesso ativo",email:String(row?.email||""),role:String(row?.role||"")});
+    }catch(error){return json({error:error instanceof Error?error.message:"Não foi possível consultar o estado do acesso."},500);}
+  }
   if(resource==="sync-athlete-access"){
     if(account.role!=="admin")return json({error:"Apenas o administrador pode sincronizar os acessos dos atletas."},403);
     if(request.method!=="POST")return json({error:"Método não permitido."},405);
