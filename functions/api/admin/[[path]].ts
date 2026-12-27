@@ -1070,8 +1070,8 @@ export const onRequest = async ({request,env}:Context) => {
         if(!id)return json({error:"Identificador da inscrição em falta."},400);
         const cancellationDate=String(body.cancellation_date||"");
         if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(cancellationDate))return json({error:"Indica uma data de cancelamento válida."},400);
-        const validDate=await sql.query("SELECT $1::date = $1::date AS valid, $1::date <= CURRENT_DATE AS not_future",[cancellationDate]);
-        if(!validDate[0]?.not_future)return json({error:"A data de cancelamento não pode ser futura."},400);
+        const validDate=await sql.query("SELECT $1::date AS parsed_date",[cancellationDate]);
+        if(!validDate.length||!validDate[0]?.parsed_date)return json({error:"Indica uma data de cancelamento válida."},400);
         const found=await sql.query("SELECT id FROM public.athlete_registrations WHERE id=$1::uuid",[id]);
         if(!found.length)return json({error:"Inscrição não encontrada."},404);
         await sql.query("DELETE FROM public.financial_charges fc WHERE fc.registration_id=$1::uuid AND fc.charge_type='monthly' AND fc.reference_month >= (date_trunc('month',$2::date)+interval '1 month')::date AND NOT EXISTS (SELECT 1 FROM public.payment_allocations pa WHERE pa.charge_id=fc.id)",[id,cancellationDate]);
