@@ -293,10 +293,10 @@ export const onRequest=async({request,env}:Context)=>{
       if(request.method==="POST"){
         const body=await request.json() as any;
         if(["admin","director_general","treasurer"].includes(role)&&body.action==="add"){
-          const name=String(body.name||"").trim(),size=String(body.size||"").trim(),quantity=Number(body.quantity),personalized=Boolean(body.personalized),number=String(body.jersey_number||"").trim();
-          if(!name||!Number.isInteger(quantity)||quantity<1)return json({error:"Indica equipamento e quantidade válida."},400);
+          const name=String(body.name||"").trim(),category=String(body.category||"").trim(),size=String(body.size||"").trim(),quantity=Number(body.quantity),unitValue=Number(body.unit_value),personalized=Boolean(body.personalized),number=String(body.jersey_number||"").trim();
+          if(!name||!category||!Number.isInteger(quantity)||quantity<1||!Number.isFinite(unitValue)||unitValue<0)return json({error:"Indica equipamento, categoria, valor e quantidade válida."},400);
           if(personalized&&!number)return json({error:"Indica o número do equipamento personalizado."},400);
-          const row=await sql.query("INSERT INTO public.power_equipment_stock(name,size,personalized,jersey_number,total_quantity,available_quantity,created_by) VALUES($1,$2,$3,NULLIF($4,''),$5,$5,$6::uuid) RETURNING *",[name,size,personalized,number,quantity,userId]);
+          const row=await sql.query("INSERT INTO public.power_equipment_stock(name,category,size,unit_value,personalized,jersey_number,total_quantity,available_quantity,created_by) VALUES($1,$2,$3,$4,$5,NULLIF($6,''),$7,$7,$8::uuid) RETURNING *",[name,category,size,unitValue,personalized,number,quantity,userId]);
           await sql.query("INSERT INTO public.power_equipment_movements(stock_id,movement_type,quantity,performed_by) VALUES($1::uuid,'stock_entry',$2,$3::uuid)",[row[0].id,quantity,userId]);
           return json(row[0],201);
         }
