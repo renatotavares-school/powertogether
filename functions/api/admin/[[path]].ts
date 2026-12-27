@@ -68,6 +68,10 @@ export const onRequest = async ({request,env}:Context) => {
     // Photo management is part of editing an athlete record.
   } else if(isSportsDirector && directorReadOnlyResources.includes(resource) && request.method==="GET") {
     // Read-only reference data needed by the registrations workflow.
+  } else if(isSportsDirector && resource==="athlete-access-status" && request.method==="GET") {
+    // Access status is checked against the director's assigned registration scope below.
+  } else if(isSportsDirector && resource==="sync-athlete-access" && request.method==="POST") {
+    // Activation is checked against the director's assigned registration scope below.
   } else if(isSportsDirector && directorRegistrationResources.includes(resource) && (request.method==="GET" || (["registrations","documents"].includes(resource) && ["POST","PUT"].includes(request.method)) || (resource==="document-upload-url" && request.method==="POST"))) {
     // Registration and document operations are validated against the assigned scope below.
   } else if(resource==="access-logs" && request.method==="POST") {
