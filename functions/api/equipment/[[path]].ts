@@ -309,6 +309,23 @@ export const onRequest=async({request,env}:Context)=>{
           }
           return json({imported,results});
         }
+        if(["admin","director_general","treasurer"].includes(role)&&body.action==="update"){
+          const stockId=String(body.stock_id||""),name=String(body.name||"").trim(),description=String(body.description||""),category=String(body.category||"").trim(),size=String(body.size||"").trim(),unitValue=Number(body.unit_value),total=Number(body.total_quantity),active=body.active===true;
+          if(!stockId||!name||!category||!Number.isInteger(total)||total<0||!Number.isFinite(unitValue)||unitValue<0)return json({error:"Verifica o nome, categoria, quantidade total e valor unitário."},400);
+          const rows=await sql.query(`
+            UPDATE public.power_equipment_stock
+            SET name=$2,description=$3,category=$4,size=$5,unit_value=$6,
+                total_quantity=$7,
+                available_quantity=available_quantity+($7-total_quantity),
+                active=$8,updated_at=now()
+            WHERE id=$1::uuid
+              AND available_quantity+($7-total_quantity)>=0
+              AND available_quantity+($7-total_quantity)+unavailable_quantity<= $7
+            RETURNING *
+          `,[stockId,name,description,category,size,unitValue,total,active]);
+          if(!rows.length)return json({error:"Não é possível reduzir o stock abaixo das quantidades já atribuídas ou indisponíveis. Verifica a quantidade total e atualiza a lista."},409);
+          return json(rows[0]);
+        }
         if(["admin","director_general","treasurer"].includes(role)&&body.action==="add"){
           const name=String(body.name||"").trim(),category=String(body.category||"").trim(),size=String(body.size||"").trim(),quantity=Number(body.quantity),unitValue=Number(body.unit_value),personalized=Boolean(body.personalized),number=String(body.jersey_number||"").trim();
           if(!name||!category||!Number.isInteger(quantity)||quantity<1||!Number.isFinite(unitValue)||unitValue<0)return json({error:"Indica equipamento, categoria, valor e quantidade válida."},400);
@@ -345,7 +362,7 @@ export const onRequest=async({request,env}:Context)=>{
               SELECT CASE
                 WHEN NOT EXISTS (SELECT 1 FROM scope) THEN 'O escalão não tem Diretor Desportivo associado nesta época.'
                 WHEN (SELECT count(*) FROM locked) <> (SELECT count(*) FROM input) THEN 'Um dos equipamentos selecionados já não existe.'
-                WHEN EXISTS (SELECT 1 FROM locked WHERE available_quantity < quantity) THEN 'Stock insuficiente para um dos equipamentos selecionados.'
+                WHEN EXISTS (SELECT 1 FROM locked WHERE available_quantity < quantity OR NOT active) THEN 'Stock insuficiente para um dos equipamentos selecionados.'
                 WHEN EXISTS (SELECT 1 FROM locked WHERE personalized AND quantity <> 1) THEN 'Equipamentos individualizados só podem ser atribuídos unidade a unidade.'
                 ELSE NULL
               END AS error
@@ -354,7 +371,7 @@ export const onRequest=async({request,env}:Context)=>{
               UPDATE public.power_equipment_stock st
               SET available_quantity=st.available_quantity-i.quantity, updated_at=now()
               FROM input i, validation v
-              WHERE st.id=i.stock_id AND v.error IS NULL
+              WHERE st.id=i.stock_id AND st.active=true AND v.error IS NULL
               RETURNING st.id, i.quantity
             ),
             created AS (
