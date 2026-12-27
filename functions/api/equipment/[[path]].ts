@@ -282,6 +282,59 @@ export const onRequest=async({request,env}:Context)=>{
       }
       return json({error:"Método não permitido."},405);
     }
+    if(resource==="power-stock"){
+      if(request.method==="GET"){
+        if(!["admin","director_general","treasurer","sports_director"].includes(role))return json({error:"Sem permissões."},403);
+        const rows=await sql.query("SELECT * FROM public.power_equipment_stock ORDER BY name,size,jersey_number");
+        const assignments=await sql.query("SELECT a.*,s.name AS season_name,g.name AS age_group_name,st.name AS director_name,p.name AS stock_name,p.size,p.personalized,p.jersey_number FROM public.power_equipment_assignments a JOIN public.seasons s ON s.id=a.season_id JOIN public.age_groups g ON g.id=a.age_group_id JOIN public.power_equipment_stock p ON p.id=a.stock_id LEFT JOIN public.staff st ON st.id=a.sports_director_id WHERE ($1::boolean=false OR a.sports_director_id=$2::uuid) ORDER BY a.created_at DESC",[role==="sports_director",account.staff_id||null]);
+        return json({stock:rows,assignments});
+      }
+      if(request.method==="POST"){
+        const body=await request.json() as any;
+        if(["admin","director_general","treasurer"].includes(role)&&body.action==="add"){
+          const name=String(body.name||"").trim(),size=String(body.size||"").trim(),quantity=Number(body.quantity),personalized=Boolean(body.personalized),number=String(body.jersey_number||"").trim();
+          if(!name||!Number.isInteger(quantity)||quantity<1)return json({error:"Indica equipamento e quantidade válida."},400);
+          if(personalized&&!number)return json({error:"Indica o número do equipamento personalizado."},400);
+          const row=await sql.query("INSERT INTO public.power_equipment_stock(name,size,personalized,jersey_number,total_quantity,available_quantity,created_by) VALUES($1,$2,$3,NULLIF($4,''),$5,$5,$6::uuid) RETURNING *",[name,size,personalized,number,quantity,userId]);
+          await sql.query("INSERT INTO public.power_equipment_movements(stock_id,movement_type,quantity,performed_by) VALUES($1::uuid,'stock_entry',$2,$3::uuid)",[row[0].id,quantity,userId]);
+          return json(row[0],201);
+        }
+        if(["admin","director_general","treasurer"].includes(role)&&body.action==="assign"){
+          const stockId=String(body.stock_id||""),seasonId=String(body.season_id||""),groupId=String(body.age_group_id||""),quantity=Number(body.quantity),directorId=String(body.sports_director_id||account.staff_id||"");
+          if(!Number.isInteger(quantity)||quantity<1)return json({error:"Quantidade inválida."},400);
+          const stock=await sql.query("SELECT * FROM public.power_equipment_stock WHERE id=$1::uuid FOR UPDATE",[stockId]);
+          if(!stock.length||Number(stock[0].available_quantity)<quantity)return json({error:"Stock disponível insuficiente."},409);
+          const assignment=await sql.query("INSERT INTO public.power_equipment_assignments(stock_id,season_id,age_group_id,sports_director_id,quantity,assigned_by) VALUES($1::uuid,$2::uuid,$3::uuid,NULLIF($4,'')::uuid,$5,$6::uuid) RETURNING *",[stockId,seasonId,groupId,directorId,quantity,userId]);
+          await sql.query("UPDATE public.power_equipment_stock SET available_quantity=available_quantity-$2,updated_at=now() WHERE id=$1::uuid",[stockId,quantity]);
+          await sql.query("INSERT INTO public.power_equipment_movements(stock_id,assignment_id,movement_type,quantity,performed_by) VALUES($1::uuid,$2::uuid,'assignment_pending',$3,$4::uuid)",[stockId,assignment[0].id,quantity,userId]);
+          return json(assignment[0],201);
+        }
+        if(role==="sports_director"&&body.action==="receive"){
+          const assignmentId=String(body.assignment_id||"");
+          const rows=await sql.query("UPDATE public.power_equipment_assignments SET received_quantity=quantity,status='assigned',received_by=$2::uuid,received_at=now() WHERE id=$1::uuid AND sports_director_id=$3::uuid AND status='pending_receipt' RETURNING *",[assignmentId,userId,account.staff_id]);
+          if(!rows.length)return json({error:"A atribuição não está pendente ou não pertence aos teus escalões."},409);
+          return json(rows[0]);
+        }
+        if(role==="sports_director"&&body.action==="return"){
+          const assignmentId=String(body.assignment_id||""),returned=Number(body.returned_quantity),missing=Number(body.missing_quantity),reason=String(body.missing_reason||"").trim();
+          if(!Number.isInteger(returned)||!Number.isInteger(missing)||returned<0||missing<0||!Number.isInteger(returned+missing))return json({error:"Quantidades inválidas."},400);
+          if(missing>0&&!reason)return json({error:"A justificação é obrigatória para equipamentos em falta."},400);
+          const rows=await sql.query("UPDATE public.power_equipment_assignments SET returned_quantity=$2,missing_quantity=$3,missing_reason=$4,status='pending_return_confirmation',return_reported_by=$5::uuid,return_reported_at=now() WHERE id=$1::uuid AND sports_director_id=$5::uuid AND status='assigned' AND $2+$3=received_quantity RETURNING *",[assignmentId,returned,missing,reason||null,account.staff_id]);
+          if(!rows.length)return json({error:"A devolução tem de corresponder à quantidade recebida e a atribuição tem de estar confirmada."},409);
+          return json(rows[0]);
+        }
+        if(["admin","director_general","treasurer"].includes(role)&&body.action==="confirm-return"){
+          const assignmentId=String(body.assignment_id||"");
+          const rows=await sql.query("UPDATE public.power_equipment_assignments SET status='returned',return_confirmed_by=$2::uuid,return_confirmed_at=now() WHERE id=$1::uuid AND status='pending_return_confirmation' RETURNING *",[assignmentId,userId]);
+          if(!rows.length)return json({error:"Não existe devolução pendente para confirmar."},409);
+          const a=rows[0];
+          await sql.query("UPDATE public.power_equipment_stock SET available_quantity=available_quantity+$2,unavailable_quantity=unavailable_quantity+$3,updated_at=now() WHERE id=$1::uuid",[a.stock_id,a.returned_quantity,a.missing_quantity]);
+          await sql.query("INSERT INTO public.power_equipment_movements(stock_id,assignment_id,movement_type,quantity,reason,performed_by) VALUES($1::uuid,$2::uuid,'return_confirmed',$3,$4,$5::uuid)",[a.stock_id,a.id,a.returned_quantity,"Em falta: "+(a.missing_reason||"—"),userId]);
+          return json(a);
+        }
+        return json({error:"Ação não permitida."},403);
+      }
+    }
     return json({error:"Recurso não encontrado."},404);
   }catch(error){const message=error instanceof Error?error.message:"Erro inesperado.";if(message.includes("duplicate key"))return json({error:"Já existe um artigo com essa referência nesta época."},409);return json({error:message},400);}
 };
