@@ -302,7 +302,7 @@ export const onRequest=async({request,env}:Context)=>{
             const row=Number(item.row)||index+2;
             if(!name||!categories.includes(category)||!Number.isInteger(quantity)||quantity<1||!Number.isFinite(unitValue)||unitValue<0||(personalized&&!number)){results.push({row,success:false,message:"Verifica equipamento, categoria, quantidade, valor e número."});continue;}
             try{
-              const saved=await sql.query("INSERT INTO public.power_equipment_stock(name,description,category,size,unit_value,personalized,jersey_number,total_quantity,available_quantity,created_by) VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),$8,$8,$9::uuid) RETURNING id",[name,description,category,size,unitValue,personalized,number,quantity,userId]);
+              const saved=await sql.query("INSERT INTO public.power_equipment_stock(name,category,size,unit_value,personalized,jersey_number,total_quantity,available_quantity,created_by) VALUES($1,$2,$3,$4,$5,NULLIF($6,''),$7,$7,$8::uuid) RETURNING id",[name,category,size,unitValue,personalized,number,quantity,userId]);
               await sql.query("INSERT INTO public.power_equipment_movements(stock_id,movement_type,quantity,performed_by) VALUES($1::uuid,'stock_entry',$2,$3::uuid)",[saved[0].id,quantity,userId]);
               imported++;results.push({row,success:true});
             }catch(err){results.push({row,success:false,message:err instanceof Error?err.message:"Erro ao guardar linha."});}
@@ -310,24 +310,24 @@ export const onRequest=async({request,env}:Context)=>{
           return json({imported,results});
         }
         if(["admin","director_general","treasurer"].includes(role)&&body.action==="update"){
-          const stockId=String(body.stock_id||""),name=String(body.name||"").trim(),description=String(body.description||""),category=String(body.category||"").trim(),size=String(body.size||"").trim(),unitValue=Number(body.unit_value),total=Number(body.total_quantity),active=body.active===true;
+          const stockId=String(body.stock_id||""),name=String(body.name||"").trim(),category=String(body.category||"").trim(),size=String(body.size||"").trim(),unitValue=Number(body.unit_value),total=Number(body.total_quantity),active=body.active===true;
           if(!stockId||!name||!category||!Number.isInteger(total)||total<0||!Number.isFinite(unitValue)||unitValue<0)return json({error:"Verifica o nome, categoria, quantidade total e valor unitário."},400);
           const rows=await sql.query(`
             UPDATE public.power_equipment_stock
-            SET name=$2,description=$3,category=$4,size=$5,unit_value=$6,
-                total_quantity=$7,
-                available_quantity=available_quantity+($7-total_quantity),
-                active=$8,updated_at=now()
+            SET name=$2,category=$3,size=$4,unit_value=$5,
+                total_quantity=$6,
+                available_quantity=available_quantity+($6-total_quantity),
+                active=$7,updated_at=now()
             WHERE id=$1::uuid
-              AND available_quantity+($7-total_quantity)>=0
-              AND available_quantity+($7-total_quantity)+unavailable_quantity<= $7
+              AND available_quantity+($6-total_quantity)>=0
+              AND available_quantity+($6-total_quantity)+unavailable_quantity<= $6
             RETURNING *
-          `,[stockId,name,description,category,size,unitValue,total,active]);
+          `,[stockId,name,category,size,unitValue,total,active]);
           if(!rows.length)return json({error:"Não é possível reduzir o stock abaixo das quantidades já atribuídas ou indisponíveis. Verifica a quantidade total e atualiza a lista."},409);
           return json(rows[0]);
         }
         if(["admin","director_general","treasurer"].includes(role)&&body.action==="add"){
-          const name=String(body.name||"").trim(),description=String(body.description||""),category=String(body.category||"").trim(),size=String(body.size||"").trim(),quantity=Number(body.quantity),unitValue=Number(body.unit_value),personalized=Boolean(body.personalized),number=String(body.jersey_number||"").trim();
+          const name=String(body.name||"").trim(),category=String(body.category||"").trim(),size=String(body.size||"").trim(),quantity=Number(body.quantity),unitValue=Number(body.unit_value),personalized=Boolean(body.personalized),number=String(body.jersey_number||"").trim();
           if(!name||!category||!Number.isInteger(quantity)||quantity<1||!Number.isFinite(unitValue)||unitValue<0)return json({error:"Indica equipamento, categoria, valor e quantidade válida."},400);
           if(personalized&&!number)return json({error:"Indica o número do equipamento personalizado."},400);
           const row=await sql.query("INSERT INTO public.power_equipment_stock(name,category,size,unit_value,personalized,jersey_number,total_quantity,available_quantity,created_by) VALUES($1,$2,$3,$4,$5,NULLIF($6,''),$7,$7,$8::uuid) RETURNING *",[name,category,size,unitValue,personalized,number,quantity,userId]);
