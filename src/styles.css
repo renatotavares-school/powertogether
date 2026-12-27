@@ -686,3 +686,21 @@
 
 
 .power-assignment-action{display:inline-flex!important;align-items:center;justify-content:center;min-height:34px;padding:7px 12px!important;border-radius:8px!important;white-space:nowrap;font-size:13px!important}.power-assignment-status{display:inline-flex;align-items:center;padding:5px 9px;border-radius:7px;font-size:12px;font-weight:600;white-space:nowrap}.power-assignment-status-pending_receipt{background:#fff4d6;color:#8a5a00}.power-assignment-status-assigned{background:#e8f2ff;color:#185ca8}.power-assignment-status-pending_return_confirmation{background:#fff0d9;color:#875000}.power-assignment-status-returned,.power-assignment-status-closed{background:#e7f6ec;color:#17663a}
+
+
+/* Atribuições de equipamento: larguras controladas e ações em botões Fiori. */
+.admin-table.power-assignment-table{width:100%;min-width:0;table-layout:fixed;white-space:normal}
+.admin-table.power-assignment-table th,.admin-table.power-assignment-table td{overflow-wrap:anywhere}
+.admin-table.power-assignment-table th:nth-child(1),.admin-table.power-assignment-table td:nth-child(1){width:20%}
+.admin-table.power-assignment-table th:nth-child(2),.admin-table.power-assignment-table td:nth-child(2){width:6%;text-align:center}
+.admin-table.power-assignment-table th:nth-child(3),.admin-table.power-assignment-table td:nth-child(3){width:7%;text-align:center}
+.admin-table.power-assignment-table th:nth-child(4),.admin-table.power-assignment-table td:nth-child(4){width:11%}
+.admin-table.power-assignment-table th:nth-child(5),.admin-table.power-assignment-table td:nth-child(5){width:10%}
+.admin-table.power-assignment-table th:nth-child(6),.admin-table.power-assignment-table td:nth-child(6){width:7%;text-align:center}
+.admin-table.power-assignment-table th:nth-child(7),.admin-table.power-assignment-table td:nth-child(7){width:17%}
+.admin-table.power-assignment-table th:nth-child(8),.admin-table.power-assignment-table td:nth-child(8){width:22%}
+.admin-table.power-assignment-table .power-assignment-status{max-width:100%;white-space:normal;line-height:1.35}
+.admin-table.power-assignment-table td.admin-row-actions{white-space:normal;text-align:right}
+.admin-table.power-assignment-table .admin-row-actions button.power-assignment-action{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:auto!important;min-width:142px!important;height:auto!important;min-height:36px!important;margin:2px 0 2px 4px!important;padding:9px 12px!important;border:0!important;border-radius:7px!important;background:#0876df!important;color:#fff!important;box-shadow:0 4px 10px rgba(8,118,223,.18)!important;font-size:12px!important;font-weight:700!important;line-height:1.2!important;white-space:normal!important;text-align:center!important;cursor:pointer}
+.admin-table.power-assignment-table .admin-row-actions button.power-assignment-action:hover{background:#0567c7!important;color:#fff!important}
+@media(max-width:850px){.admin-table.power-assignment-table{min-width:850px}}
