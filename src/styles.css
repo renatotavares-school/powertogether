@@ -684,3 +684,5 @@
 
 /* Keep the stock edit action as a compact, visible pencil icon */
 .power-stock-table .admin-row-actions .power-stock-edit-button{display:inline-flex!important;align-items:center;justify-content:center;width:30px!important;min-width:30px!important;height:30px!important;padding:0!important;margin:0 0 0 6px!important;border:0!important;border-radius:6px;background:transparent!important;color:#8191a5!important;font-size:0!important;line-height:1}.power-stock-table .admin-row-actions .power-stock-edit-button svg{display:block!important;width:16px!important;height:16px!important;min-width:16px;stroke:currentColor;opacity:1;visibility:visible}.power-stock-table .admin-row-actions .power-stock-edit-button:hover{background:#eaf2fc!important;color:#0876df!important}
+
+.power-stock-table .power-stock-pencil{display:inline-block!important;font-family:Arial,sans-serif!important;font-size:23px!important;font-weight:700!important;line-height:1!important;color:currentColor!important;opacity:1!important;visibility:visible!important;transform:rotate(-8deg)}
