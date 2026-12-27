@@ -353,7 +353,7 @@ export const onRequest=async({request,env}:Context)=>{
               LIMIT 1
             ),
             locked AS MATERIALIZED (
-              SELECT st.id, st.name, st.personalized, st.available_quantity, i.quantity
+              SELECT st.id, st.name, st.personalized, st.available_quantity, st.active, i.quantity
               FROM input i
               JOIN public.power_equipment_stock st ON st.id=i.stock_id
               FOR UPDATE OF st
