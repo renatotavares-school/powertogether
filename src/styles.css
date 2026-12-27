@@ -679,3 +679,5 @@
 
 /* Power inventory table: stable column alignment and readable row actions */
 .power-stock-table{table-layout:fixed}.power-stock-table th,.power-stock-table td{vertical-align:middle;overflow:hidden;text-overflow:ellipsis}.power-stock-table th:last-child{text-align:right}.power-stock-table td.admin-row-actions{white-space:nowrap}.power-stock-table .admin-row-actions span{display:inline-block;margin-right:8px}.power-stock-table .admin-row-actions button{width:auto;min-width:52px;padding:6px 9px;margin-left:0}
+
+.power-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 4px;color:var(--text-secondary,#64748b);font-size:13px}.power-pagination>div{display:flex;align-items:center;gap:10px}.power-pagination button{min-width:88px}
