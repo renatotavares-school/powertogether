@@ -121,31 +121,35 @@ export const onRequest = async ({request,env}:Context) => {
         let age=today.getUTCFullYear()-birth.getUTCFullYear();
         if(today.getUTCMonth()<birth.getUTCMonth()||(today.getUTCMonth()===birth.getUTCMonth()&&today.getUTCDate()<birth.getUTCDate()))age--;
         const isMinor=age<18;
-        const email=String(isMinor?athlete.guardian_email:athlete.email||"").trim().toLowerCase();
-        if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){skipped.push({athlete:name,reason:isMinor?"Email do encarregado em falta ou inválido.":"Email próprio em falta ou inválido."});continue;}
+        const ownEmail=String(athlete.email||"").trim().toLowerCase();
+        const guardianEmail=String(athlete.guardian_email||"").trim().toLowerCase();
+        // If no athlete email is available, use the guardian email and create/reuse a family account.
+        const useGuardianAccount=isMinor||(!ownEmail&&Boolean(guardianEmail));
+        const email=useGuardianAccount?guardianEmail:ownEmail;
+        if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){skipped.push({athlete:name,reason:useGuardianAccount?"Email do encarregado em falta ou inválido.":"Email próprio em falta ou inválido."});continue;}
         const auth=await sql.query('SELECT id,name FROM neon_auth."user" WHERE lower(email)=lower($1) LIMIT 1',[email]);
         let authId=auth[0]?.id?String(auth[0].id):"";
         let wasCreated=false;
         if(!authId){
-          const response=await fetch("https://console.neon.tech/api/v2/projects/calm-resonance-19267263/branches/br-dry-hat-bhh5ek8p/auth/users",{method:"POST",headers:{"Authorization":"Bearer "+env.NEON_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({email,name:isMinor?String(athlete.guardian_name||name):name})});
+          const response=await fetch("https://console.neon.tech/api/v2/projects/calm-resonance-19267263/branches/br-dry-hat-bhh5ek8p/auth/users",{method:"POST",headers:{"Authorization":"Bearer "+env.NEON_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({email,name:useGuardianAccount?String(athlete.guardian_name||name):name})});
           const data=await response.json().catch(()=>({}));
           if(!response.ok){conflicts.push({athlete:name,reason:typeof data.message==="string"?data.message:"Não foi possível criar a conta de autenticação."});continue;}
           authId=String(data.id||data.user?.id||"");if(!authId){conflicts.push({athlete:name,reason:"O serviço de autenticação não devolveu o ID da conta."});continue;}wasCreated=true;
         }
         const linked=await sql.query("SELECT role,status,athlete_id FROM public.app_users WHERE user_id=$1::uuid",[authId]);
-        const targetRole=isMinor?"guardian":"athlete";
+        const targetRole=useGuardianAccount?"guardian":"athlete";
         if(linked.length){
           const accountRow=linked[0];
-          if(isMinor&&accountRow.role!=="guardian"){conflicts.push({athlete:name,reason:"O email já pertence a uma conta com perfil "+String(accountRow.role)+". Não foi alterado."});continue;}
-          if(!isMinor&&(accountRow.role!=="athlete"||String(accountRow.athlete_id||"")!==String(athlete.id))){conflicts.push({athlete:name,reason:"O email já pertence a outra conta. Não foi associado automaticamente."});continue;}
-          if(isMinor){
+          if(useGuardianAccount&&accountRow.role!=="guardian"){conflicts.push({athlete:name,reason:"O email já pertence a uma conta com perfil "+String(accountRow.role)+". Não foi alterado."});continue;}
+          if(!useGuardianAccount&&(accountRow.role!=="athlete"||String(accountRow.athlete_id||"")!==String(athlete.id))){conflicts.push({athlete:name,reason:"O email já pertence a outra conta. Não foi associado automaticamente."});continue;}
+          if(useGuardianAccount){
             const other=await sql.query("SELECT user_id FROM public.guardian_athletes WHERE athlete_id=$1::uuid AND user_id<>$2::uuid LIMIT 1",[athlete.id,authId]);
             if(other.length){conflicts.push({athlete:name,reason:"O atleta já está associado a outra conta familiar."});continue;}
             await sql.query("INSERT INTO public.guardian_athletes(user_id,athlete_id) VALUES($1::uuid,$2::uuid) ON CONFLICT DO NOTHING",[authId,athlete.id]);
           }
           existing.push(name);accountUsers.push(authId);accountEmails.push(email);
         }else{
-          if(isMinor){
+          if(useGuardianAccount){
             const other=await sql.query("SELECT user_id FROM public.guardian_athletes WHERE athlete_id=$1::uuid LIMIT 1",[athlete.id]);
             if(other.length){conflicts.push({athlete:name,reason:"O atleta já está associado a outra conta familiar."});continue;}
             await sql.query("INSERT INTO public.app_users(user_id,role,status,approved_by,approved_at) VALUES($1::uuid,'guardian','approved',$2::uuid,now())",[authId,userId]);
