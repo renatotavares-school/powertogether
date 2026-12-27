@@ -76,7 +76,13 @@ export const onRequest = async ({request,env}:Context) => {
     return json({error:"Não tens permissões de administrador."},403);
   }
   if(resource==="athlete-access-status"){
-    if(account.role!=="admin")return json({error:"Apenas o administrador pode consultar o estado dos acessos."},403);
+    if(!["admin","sports_director"].includes(String(account.role)))return json({error:"Não tens permissões para consultar o estado dos acessos."},403);
+    const registrationId=url.searchParams.get("registration_id");
+    if(account.role==="sports_director"){
+      if(!registrationId)return json({error:"A consulta tem de ser feita a partir da ficha de inscrição."},403);
+      const scope=await sql.query("SELECT 1 FROM public.athlete_registrations r JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE r.id=$1::uuid AND r.athlete_id=$2::uuid AND (sag.sports_director_id=$3::uuid OR sag.deputy_sports_director_id=$3::uuid) LIMIT 1",[registrationId,id,account.staff_id]);
+      if(!scope.length)return json({error:"Esta inscrição não pertence aos teus escalões atribuídos."},403);
+    }
     if(request.method!=="GET")return json({error:"Método não permitido."},405);
     if(!id)return json({error:"Identificador do atleta em falta."},400);
     try{
@@ -87,12 +93,17 @@ export const onRequest = async ({request,env}:Context) => {
     }catch(error){return json({error:error instanceof Error?error.message:"Não foi possível consultar o estado do acesso."},500);}
   }
   if(resource==="sync-athlete-access"){
-    if(account.role!=="admin")return json({error:"Apenas o administrador pode sincronizar os acessos dos atletas."},403);
+    if(!["admin","sports_director"].includes(String(account.role)))return json({error:"Não tens permissões para ativar acessos."},403);
     if(request.method!=="POST")return json({error:"Método não permitido."},405);
     if(!env.NEON_API_KEY)return json({error:"Falta configurar NEON_API_KEY no Cloudflare."},503);
     try{
-      const body=await request.json().catch(()=>({})) as {athlete_id?:string};
+      const body=await request.json().catch(()=>({})) as {athlete_id?:string;registration_id?:string};
       const athleteId=String(body.athlete_id||"").trim();
+      if(account.role==="sports_director"){
+        if(!body.registration_id)return json({error:"A ativação tem de ser feita a partir da ficha de inscrição."},403);
+        const scope=await sql.query("SELECT 1 FROM public.athlete_registrations r JOIN public.season_age_groups sag ON sag.season_id=r.season_id AND sag.age_group_id=r.age_group_id WHERE r.id=$1::uuid AND r.athlete_id=$2::uuid AND (sag.sports_director_id=$3::uuid OR sag.deputy_sports_director_id=$3::uuid) LIMIT 1",[body.registration_id,athleteId,account.staff_id]);
+        if(!scope.length)return json({error:"Esta inscrição não pertence aos teus escalões atribuídos."},403);
+      }
       const athletes=athleteId?await sql.query("SELECT id,full_name,birth_date,email,guardian_email,status FROM public.athletes WHERE id=$1::uuid AND status='active' ORDER BY full_name",[athleteId]):await sql.query("SELECT id,full_name,birth_date,email,guardian_email,status FROM public.athletes WHERE status='active' ORDER BY full_name");
       if(athleteId&&!athletes.length)return json({error:"Atleta não encontrado ou inativo."},404);
       const created:string[]=[],existing:string[]=[],accountUsers:string[]=[],accountEmails:string[]=[],skipped:{athlete:string;reason:string}[]=[],conflicts:{athlete:string;reason:string}[]=[];
