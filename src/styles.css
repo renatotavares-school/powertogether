@@ -684,3 +684,5 @@
 
 /* Keep the stock edit action as a compact, visible pencil icon */
 
+
+.power-assignment-action{display:inline-flex!important;align-items:center;justify-content:center;min-height:34px;padding:7px 12px!important;border-radius:8px!important;white-space:nowrap;font-size:13px!important}.power-assignment-status{display:inline-flex;align-items:center;padding:5px 9px;border-radius:7px;font-size:12px;font-weight:600;white-space:nowrap}.power-assignment-status-pending_receipt{background:#fff4d6;color:#8a5a00}.power-assignment-status-assigned{background:#e8f2ff;color:#185ca8}.power-assignment-status-pending_return_confirmation{background:#fff0d9;color:#875000}.power-assignment-status-returned,.power-assignment-status-closed{background:#e7f6ec;color:#17663a}
