@@ -286,7 +286,7 @@ export const onRequest=async({request,env}:Context)=>{
       if(request.method==="GET"){
         if(!["admin","director_general","treasurer","sports_director"].includes(role))return json({error:"Sem permissões."},403);
         const rows=await sql.query("SELECT * FROM public.power_equipment_stock ORDER BY name,size,jersey_number");
-        const assignments=await sql.query("SELECT a.*,s.name AS season_name,g.name AS age_group_name,st.name AS director_name,p.name AS stock_name,p.size,p.personalized,p.jersey_number FROM public.power_equipment_assignments a JOIN public.seasons s ON s.id=a.season_id JOIN public.age_groups g ON g.id=a.age_group_id JOIN public.power_equipment_stock p ON p.id=a.stock_id LEFT JOIN public.staff st ON st.id=a.sports_director_id WHERE ($1::boolean=false OR a.sports_director_id=$2::uuid) ORDER BY a.created_at DESC",[role==="sports_director",account.staff_id||null]);
+        const assignments=await sql.query("SELECT a.*,s.name AS season_name,g.name AS age_group_name,concat_ws(' ',st.first_name,st.last_name) AS director_name,p.name AS stock_name,p.size,p.personalized,p.jersey_number FROM public.power_equipment_assignments a JOIN public.seasons s ON s.id=a.season_id JOIN public.age_groups g ON g.id=a.age_group_id JOIN public.power_equipment_stock p ON p.id=a.stock_id LEFT JOIN public.staff st ON st.id=a.sports_director_id WHERE ($1::boolean=false OR a.sports_director_id=$2::uuid) ORDER BY a.created_at DESC",[role==="sports_director",account.staff_id||null]);
         return json({stock:rows,assignments});
       }
       if(request.method==="POST"){
