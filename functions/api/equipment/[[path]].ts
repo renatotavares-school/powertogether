@@ -320,13 +320,64 @@ export const onRequest=async({request,env}:Context)=>{
         if(["admin","director_general","treasurer"].includes(role)&&body.action==="assign-bulk"){
           const seasonId=String(body.season_id||""),groupId=String(body.age_group_id||""),selections=Array.isArray(body.selections)?body.selections:[];
           if(!seasonId||!groupId||!selections.length||selections.length>100)return json({error:"Seleciona época, escalão e pelo menos um equipamento (máximo 100)."},400);
-          const scope=await sql.query("SELECT sports_director_id FROM public.season_age_groups WHERE season_id=$1::uuid AND age_group_id=$2::uuid AND sports_director_id IS NOT NULL",[seasonId,groupId]);
-          if(!scope.length)return json({error:"O escalão não tem Diretor Desportivo associado nesta época."},400);
-          const validated:any[]=[];
-          for(const item of selections){const stockId=String(item.stock_id||""),quantity=Number(item.quantity);if(!Number.isInteger(quantity)||quantity<1)return json({error:"Quantidade inválida numa das linhas."},400);const rows=await sql.query("SELECT id,name,size,personalized,available_quantity FROM public.power_equipment_stock WHERE id=$1::uuid",[stockId]);if(!rows.length||Number(rows[0].available_quantity)<quantity)return json({error:"Stock insuficiente para "+(rows[0]?.name||"um dos equipamentos")+"."},409);if(rows[0].personalized&&quantity!==1)return json({error:"Equipamentos individualizados só podem ser atribuídos unidade a unidade."},400);validated.push({stock_id:stockId,quantity,available:Number(rows[0].available_quantity),name:rows[0].name});}
-          const created:any[]=[];
-          for(const item of validated){const changed=await sql.query("UPDATE public.power_equipment_stock SET available_quantity=available_quantity-$2,updated_at=now() WHERE id=$1::uuid AND available_quantity>=$2 RETURNING id",[item.stock_id,item.quantity]);if(!changed.length)return json({error:"O stock de "+item.name+" foi alterado entretanto. Atualiza a lista e tenta novamente."},409);const assignment=await sql.query("INSERT INTO public.power_equipment_assignments(stock_id,season_id,age_group_id,sports_director_id,quantity,assigned_by) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6::uuid) RETURNING *",[item.stock_id,seasonId,groupId,scope[0].sports_director_id,item.quantity,userId]);await sql.query("INSERT INTO public.power_equipment_movements(stock_id,assignment_id,movement_type,quantity,performed_by) VALUES($1::uuid,$2::uuid,'assignment_pending',$3,$4::uuid)",[item.stock_id,assignment[0].id,item.quantity,userId]);created.push(assignment[0]);}
-          return json({created:created.length,assignments:created},201);
+          const normalized=selections.map((item:any)=>({stock_id:String(item.stock_id||""),quantity:Number(item.quantity)}));
+          if(normalized.some((item:any)=>!item.stock_id||!Number.isInteger(item.quantity)||item.quantity<1))return json({error:"Quantidade ou equipamento inválido numa das linhas."},400);
+          if(new Set(normalized.map((item:any)=>item.stock_id)).size!==normalized.length)return json({error:"O mesmo equipamento foi selecionado mais do que uma vez."},400);
+          const result=await sql.query(`
+            WITH input AS (
+              SELECT stock_id::uuid AS stock_id, quantity::integer AS quantity
+              FROM jsonb_to_recordset($1::jsonb) AS x(stock_id text, quantity integer)
+            ),
+            scope AS (
+              SELECT sports_director_id
+              FROM public.season_age_groups
+              WHERE season_id=$2::uuid AND age_group_id=$3::uuid
+                AND sports_director_id IS NOT NULL
+              LIMIT 1
+            ),
+            locked AS MATERIALIZED (
+              SELECT st.id, st.name, st.personalized, st.available_quantity, i.quantity
+              FROM input i
+              JOIN public.power_equipment_stock st ON st.id=i.stock_id
+              FOR UPDATE OF st
+            ),
+            validation AS (
+              SELECT CASE
+                WHEN NOT EXISTS (SELECT 1 FROM scope) THEN 'O escalão não tem Diretor Desportivo associado nesta época.'
+                WHEN (SELECT count(*) FROM locked) <> (SELECT count(*) FROM input) THEN 'Um dos equipamentos selecionados já não existe.'
+                WHEN EXISTS (SELECT 1 FROM locked WHERE available_quantity < quantity) THEN 'Stock insuficiente para um dos equipamentos selecionados.'
+                WHEN EXISTS (SELECT 1 FROM locked WHERE personalized AND quantity <> 1) THEN 'Equipamentos individualizados só podem ser atribuídos unidade a unidade.'
+                ELSE NULL
+              END AS error
+            ),
+            updated AS (
+              UPDATE public.power_equipment_stock st
+              SET available_quantity=st.available_quantity-i.quantity, updated_at=now()
+              FROM input i, validation v
+              WHERE st.id=i.stock_id AND v.error IS NULL
+              RETURNING st.id, i.quantity
+            ),
+            created AS (
+              INSERT INTO public.power_equipment_assignments
+                (stock_id,season_id,age_group_id,sports_director_id,quantity,assigned_by)
+              SELECT u.id,$2::uuid,$3::uuid,s.sports_director_id,u.quantity,$4::uuid
+              FROM updated u CROSS JOIN scope s
+              RETURNING *
+            ),
+            movements AS (
+              INSERT INTO public.power_equipment_movements
+                (stock_id,assignment_id,movement_type,quantity,performed_by)
+              SELECT stock_id,id,'assignment_pending',quantity,$4::uuid
+              FROM created
+              RETURNING id
+            )
+            SELECT v.error, (SELECT count(*) FROM created)::integer AS created,
+              COALESCE((SELECT jsonb_agg(to_jsonb(c)) FROM created c),'[]'::jsonb) AS assignments
+            FROM validation v
+          `,[JSON.stringify(normalized),seasonId,groupId,userId]);
+          const outcome=result[0];
+          if(outcome.error)return json({error:outcome.error},409);
+          return json({created:outcome.created,assignments:outcome.assignments},201);
         }
         if(["admin","director_general","treasurer"].includes(role)&&body.action==="assign"){
           const stockId=String(body.stock_id||""),seasonId=String(body.season_id||""),groupId=String(body.age_group_id||""),quantity=Number(body.quantity),directorId=String(body.sports_director_id||account.staff_id||"");
