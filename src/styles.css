@@ -675,3 +675,7 @@
 .admin-callup-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .admin-callup-player-details{display:block;flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .admin-callup-unavailable .admin-callup-avatar{opacity:.65}
+
+
+/* Power inventory table: stable column alignment and readable row actions */
+.power-stock-table{table-layout:fixed}.power-stock-table th,.power-stock-table td{vertical-align:middle;overflow:hidden;text-overflow:ellipsis}.power-stock-table th:last-child{text-align:right}.power-stock-table td.admin-row-actions{white-space:nowrap}.power-stock-table .admin-row-actions span{display:inline-block;margin-right:8px}.power-stock-table .admin-row-actions button{width:auto;min-width:52px;padding:6px 9px;margin-left:0}
