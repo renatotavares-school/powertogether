@@ -300,6 +300,17 @@ export const onRequest=async({request,env}:Context)=>{
           await sql.query("INSERT INTO public.power_equipment_movements(stock_id,movement_type,quantity,performed_by) VALUES($1::uuid,'stock_entry',$2,$3::uuid)",[row[0].id,quantity,userId]);
           return json(row[0],201);
         }
+        if(["admin","director_general","treasurer"].includes(role)&&body.action==="assign-bulk"){
+          const seasonId=String(body.season_id||""),groupId=String(body.age_group_id||""),selections=Array.isArray(body.selections)?body.selections:[];
+          if(!seasonId||!groupId||!selections.length||selections.length>100)return json({error:"Seleciona época, escalão e pelo menos um equipamento (máximo 100)."},400);
+          const scope=await sql.query("SELECT sports_director_id FROM public.season_age_groups WHERE season_id=$1::uuid AND age_group_id=$2::uuid AND sports_director_id IS NOT NULL",[seasonId,groupId]);
+          if(!scope.length)return json({error:"O escalão não tem Diretor Desportivo associado nesta época."},400);
+          const validated:any[]=[];
+          for(const item of selections){const stockId=String(item.stock_id||""),quantity=Number(item.quantity);if(!Number.isInteger(quantity)||quantity<1)return json({error:"Quantidade inválida numa das linhas."},400);const rows=await sql.query("SELECT id,name,size,personalized,available_quantity FROM public.power_equipment_stock WHERE id=$1::uuid",[stockId]);if(!rows.length||Number(rows[0].available_quantity)<quantity)return json({error:"Stock insuficiente para "+(rows[0]?.name||"um dos equipamentos")+"."},409);if(rows[0].personalized&&quantity!==1)return json({error:"Equipamentos individualizados só podem ser atribuídos unidade a unidade."},400);validated.push({stock_id:stockId,quantity,available:Number(rows[0].available_quantity),name:rows[0].name});}
+          const created:any[]=[];
+          for(const item of validated){const changed=await sql.query("UPDATE public.power_equipment_stock SET available_quantity=available_quantity-$2,updated_at=now() WHERE id=$1::uuid AND available_quantity>=$2 RETURNING id",[item.stock_id,item.quantity]);if(!changed.length)return json({error:"O stock de "+item.name+" foi alterado entretanto. Atualiza a lista e tenta novamente."},409);const assignment=await sql.query("INSERT INTO public.power_equipment_assignments(stock_id,season_id,age_group_id,sports_director_id,quantity,assigned_by) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6::uuid) RETURNING *",[item.stock_id,seasonId,groupId,scope[0].sports_director_id,item.quantity,userId]);await sql.query("INSERT INTO public.power_equipment_movements(stock_id,assignment_id,movement_type,quantity,performed_by) VALUES($1::uuid,$2::uuid,'assignment_pending',$3,$4::uuid)",[item.stock_id,assignment[0].id,item.quantity,userId]);created.push(assignment[0]);}
+          return json({created:created.length,assignments:created},201);
+        }
         if(["admin","director_general","treasurer"].includes(role)&&body.action==="assign"){
           const stockId=String(body.stock_id||""),seasonId=String(body.season_id||""),groupId=String(body.age_group_id||""),quantity=Number(body.quantity),directorId=String(body.sports_director_id||account.staff_id||"");
           if(!Number.isInteger(quantity)||quantity<1)return json({error:"Quantidade inválida."},400);
