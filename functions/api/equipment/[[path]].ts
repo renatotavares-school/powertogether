@@ -408,7 +408,7 @@ export const onRequest=async({request,env}:Context)=>{
         }
         if(role==="sports_director"&&body.action==="receive"){
           const assignmentId=String(body.assignment_id||"");
-          const rows=await sql.query("UPDATE public.power_equipment_assignments SET received_quantity=quantity,status='assigned',received_by=$2::uuid,received_at=now() WHERE id=$1::uuid AND status='pending_receipt' AND EXISTS (SELECT 1 FROM public.season_age_groups sag WHERE sag.season_id=public.power_equipment_assignments.season_id AND sag.age_group_id=public.power_equipment_assignments.age_group_id AND (sag.sports_director_id=$3::uuid OR sag.deputy_sports_director_id=$3::uuid)) RETURNING *",[assignmentId,userId,account.staff_id]);
+          const rows=await sql.query("UPDATE public.power_equipment_assignments AS a SET received_quantity=quantity,status='assigned',received_by=$2::uuid,received_at=now() WHERE a.id=$1::uuid AND a.status='pending_receipt' AND EXISTS (SELECT 1 FROM public.season_age_groups sag WHERE sag.season_id=a.season_id AND sag.age_group_id=a.age_group_id AND (sag.sports_director_id=$3::uuid OR sag.deputy_sports_director_id=$3::uuid)) RETURNING a.*",[assignmentId,userId,account.staff_id]);
           if(!rows.length)return json({error:"A atribuição não está pendente ou não pertence aos teus escalões."},409);
           return json(rows[0]);
         }
@@ -416,7 +416,7 @@ export const onRequest=async({request,env}:Context)=>{
           const assignmentId=String(body.assignment_id||""),returned=Number(body.returned_quantity),missing=Number(body.missing_quantity),reason=String(body.missing_reason||"").trim();
           if(!Number.isInteger(returned)||!Number.isInteger(missing)||returned<0||missing<0||!Number.isInteger(returned+missing))return json({error:"Quantidades inválidas."},400);
           if(missing>0&&!reason)return json({error:"A justificação é obrigatória para equipamentos em falta."},400);
-          const rows=await sql.query("UPDATE public.power_equipment_assignments SET returned_quantity=$2,missing_quantity=$3,missing_reason=$4,status='pending_return_confirmation',return_reported_by=$5::uuid,return_reported_at=now() WHERE id=$1::uuid AND status='assigned' AND $2+$3=received_quantity AND EXISTS (SELECT 1 FROM public.season_age_groups sag WHERE sag.season_id=public.power_equipment_assignments.season_id AND sag.age_group_id=public.power_equipment_assignments.age_group_id AND (sag.sports_director_id=$5::uuid OR sag.deputy_sports_director_id=$5::uuid)) RETURNING *",[assignmentId,returned,missing,reason||null,account.staff_id]);
+          const rows=await sql.query("UPDATE public.power_equipment_assignments AS a SET returned_quantity=$2,missing_quantity=$3,missing_reason=$4,status='pending_return_confirmation',return_reported_by=$5::uuid,return_reported_at=now() WHERE a.id=$1::uuid AND a.status='assigned' AND $2+$3=a.received_quantity AND EXISTS (SELECT 1 FROM public.season_age_groups sag WHERE sag.season_id=a.season_id AND sag.age_group_id=a.age_group_id AND (sag.sports_director_id=$5::uuid OR sag.deputy_sports_director_id=$5::uuid)) RETURNING a.*",[assignmentId,returned,missing,reason||null,account.staff_id]);
           if(!rows.length)return json({error:"A devolução tem de corresponder à quantidade recebida e a atribuição tem de estar confirmada."},409);
           return json(rows[0]);
         }
