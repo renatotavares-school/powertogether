@@ -352,6 +352,10 @@ export const onRequest=async({request,env}:Context)=>{
                 AND sports_director_id IS NOT NULL
               LIMIT 1
             ),
+            assignment_locks AS MATERIALIZED (
+              SELECT pg_advisory_xact_lock(hashtext($2::text||':'||$3::text||':'||i.stock_id::text))
+              FROM input i ORDER BY i.stock_id
+            ),
             locked AS MATERIALIZED (
               SELECT st.id, st.name, st.personalized, st.available_quantity, st.active, i.quantity
               FROM input i
@@ -364,8 +368,10 @@ export const onRequest=async({request,env}:Context)=>{
                 WHEN (SELECT count(*) FROM locked) <> (SELECT count(*) FROM input) THEN 'Um dos equipamentos selecionados já não existe.'
                 WHEN EXISTS (SELECT 1 FROM locked WHERE available_quantity < quantity OR NOT active) THEN 'Stock insuficiente para um dos equipamentos selecionados.'
                 WHEN EXISTS (SELECT 1 FROM locked WHERE personalized AND quantity <> 1) THEN 'Equipamentos individualizados só podem ser atribuídos unidade a unidade.'
+                WHEN EXISTS (SELECT 1 FROM public.power_equipment_assignments a JOIN input i ON i.stock_id=a.stock_id WHERE a.season_id=$2::uuid AND a.age_group_id=$3::uuid) THEN 'Este equipamento já está atribuído a esta época e escalão.'
                 ELSE NULL
               END AS error
+              FROM assignment_locks
             ),
             updated AS (
               UPDATE public.power_equipment_stock st
@@ -399,12 +405,45 @@ export const onRequest=async({request,env}:Context)=>{
         if(["admin","director_general","treasurer"].includes(role)&&body.action==="assign"){
           const stockId=String(body.stock_id||""),seasonId=String(body.season_id||""),groupId=String(body.age_group_id||""),quantity=Number(body.quantity),directorId=String(body.sports_director_id||account.staff_id||"");
           if(!Number.isInteger(quantity)||quantity<1)return json({error:"Quantidade inválida."},400);
-          const stock=await sql.query("SELECT * FROM public.power_equipment_stock WHERE id=$1::uuid FOR UPDATE",[stockId]);
-          if(!stock.length||Number(stock[0].available_quantity)<quantity)return json({error:"Stock disponível insuficiente."},409);
-          const assignment=await sql.query("INSERT INTO public.power_equipment_assignments(stock_id,season_id,age_group_id,sports_director_id,quantity,assigned_by) VALUES($1::uuid,$2::uuid,$3::uuid,NULLIF($4,'')::uuid,$5,$6::uuid) RETURNING *",[stockId,seasonId,groupId,directorId,quantity,userId]);
-          await sql.query("UPDATE public.power_equipment_stock SET available_quantity=available_quantity-$2,updated_at=now() WHERE id=$1::uuid",[stockId,quantity]);
-          await sql.query("INSERT INTO public.power_equipment_movements(stock_id,assignment_id,movement_type,quantity,performed_by) VALUES($1::uuid,$2::uuid,'assignment_pending',$3,$4::uuid)",[stockId,assignment[0].id,quantity,userId]);
-          return json(assignment[0],201);
+          if(!stockId||!seasonId||!groupId)return json({error:"Seleciona equipamento, época e escalão."},400);
+          const result=await sql.query(`
+            WITH assignment_lock AS MATERIALIZED (
+              SELECT pg_advisory_xact_lock(hashtext($2::text||':'||$3::text||':'||$1::text))
+            ),
+            stock AS MATERIALIZED (
+              SELECT * FROM public.power_equipment_stock WHERE id=$1::uuid FOR UPDATE
+            ),
+            validation AS (
+              SELECT CASE
+                WHEN EXISTS (SELECT 1 FROM public.power_equipment_assignments WHERE stock_id=$1::uuid AND season_id=$2::uuid AND age_group_id=$3::uuid)
+                  THEN 'Este equipamento já está atribuído a esta época e escalão.'
+                WHEN NOT EXISTS (SELECT 1 FROM stock WHERE active=true AND available_quantity >= $5)
+                  THEN 'Stock disponível insuficiente.'
+                ELSE NULL
+              END AS error
+              FROM assignment_lock
+            ),
+            updated AS (
+              UPDATE public.power_equipment_stock p
+              SET available_quantity=p.available_quantity-$5,updated_at=now()
+              FROM validation v
+              WHERE p.id=$1::uuid AND v.error IS NULL
+              RETURNING p.id
+            ),
+            created AS (
+              INSERT INTO public.power_equipment_assignments(stock_id,season_id,age_group_id,sports_director_id,quantity,assigned_by)
+              SELECT u.id,$2::uuid,$3::uuid,NULLIF($4,'')::uuid,$5,$6::uuid
+              FROM updated u RETURNING *
+            ),
+            movement AS (
+              INSERT INTO public.power_equipment_movements(stock_id,assignment_id,movement_type,quantity,performed_by)
+              SELECT stock_id,id,'assignment_pending',quantity,$6::uuid FROM created RETURNING id
+            )
+            SELECT v.error,c.* FROM validation v LEFT JOIN created c ON true
+          `,[stockId,seasonId,groupId,directorId,quantity,userId]);
+          if(result[0]?.error)return json({error:result[0].error},409);
+          if(!result[0]?.id)return json({error:"Não foi possível criar a atribuição."},409);
+          return json(result[0],201);
         }
         if(role==="sports_director"&&body.action==="receive"){
           const assignmentId=String(body.assignment_id||"");
