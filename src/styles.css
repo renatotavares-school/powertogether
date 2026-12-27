@@ -704,3 +704,16 @@
 .admin-table.power-assignment-table .admin-row-actions button.power-assignment-action{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:auto!important;min-width:142px!important;height:auto!important;min-height:36px!important;margin:2px 0 2px 4px!important;padding:9px 12px!important;border:0!important;border-radius:7px!important;background:#0876df!important;color:#fff!important;box-shadow:0 4px 10px rgba(8,118,223,.18)!important;font-size:12px!important;font-weight:700!important;line-height:1.2!important;white-space:normal!important;text-align:center!important;cursor:pointer}
 .admin-table.power-assignment-table .admin-row-actions button.power-assignment-action:hover{background:#0567c7!important;color:#fff!important}
 @media(max-width:850px){.admin-table.power-assignment-table{min-width:850px}}
+
+
+/* Atribuições: garantir que cada coluna comporta pelo menos o respetivo cabeçalho. */
+.admin-table.power-assignment-table{table-layout:auto!important;min-width:1080px!important;width:100%}
+.admin-table.power-assignment-table thead th{white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important}
+.admin-table.power-assignment-table th:nth-child(1),.admin-table.power-assignment-table td:nth-child(1){min-width:175px;width:auto}
+.admin-table.power-assignment-table th:nth-child(2),.admin-table.power-assignment-table td:nth-child(2){min-width:82px;width:auto}
+.admin-table.power-assignment-table th:nth-child(3),.admin-table.power-assignment-table td:nth-child(3){min-width:82px;width:auto}
+.admin-table.power-assignment-table th:nth-child(4),.admin-table.power-assignment-table td:nth-child(4){min-width:112px;width:auto}
+.admin-table.power-assignment-table th:nth-child(5),.admin-table.power-assignment-table td:nth-child(5){min-width:112px;width:auto}
+.admin-table.power-assignment-table th:nth-child(6),.admin-table.power-assignment-table td:nth-child(6){min-width:105px;width:auto}
+.admin-table.power-assignment-table th:nth-child(7),.admin-table.power-assignment-table td:nth-child(7){min-width:165px;width:auto}
+.admin-table.power-assignment-table th:nth-child(8),.admin-table.power-assignment-table td:nth-child(8){min-width:190px;width:auto}
