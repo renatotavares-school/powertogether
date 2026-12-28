@@ -867,6 +867,15 @@ export const onRequest = async ({request,env}:Context) => {
     const upload_url=await getSignedUrl(s3,new PutObjectCommand({Bucket:"powertogether-documents",Key:key,ContentType:body.content_type}),{expiresIn:300});
     return json({upload_url,file_key:key,headers:{"Content-Type":body.content_type}});
   }
+  if(resource==="finance-payment-link"&&request.method==="GET"){
+    if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de comprovativos não está configurado."},503);
+    if(!id)return json({error:"Identificador do pagamento em falta."},400);
+    const rows=await sql.query("SELECT p.receipt_file_key FROM public.payments p WHERE p.id=$1::uuid",[id]);
+    if(!rows.length||!rows[0].receipt_file_key)return json({error:"Comprovativo não encontrado."},404);
+    const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+    const download_url=await getSignedUrl(s3,new GetObjectCommand({Bucket:"powertogether-documents",Key:String(rows[0].receipt_file_key)}),{expiresIn:86400});
+    return json({download_url,expires_in:86400});
+  }
   if(resource==="finance-payment-download"&&request.method==="GET"){
     if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de comprovativos não está configurado."},503);
     if(!id)return json({error:"Identificador do pagamento em falta."},400);
