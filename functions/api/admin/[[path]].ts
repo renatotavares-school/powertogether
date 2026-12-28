@@ -874,7 +874,7 @@ export const onRequest = async ({request,env}:Context) => {
     if(!isFinanceManager)return json({error:"Não tens permissões para exportar comprovativos."},403);
     if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de comprovativos não está configurado."},503);
     const from=url.searchParams.get("from")||"";const to=url.searchParams.get("to")||"";
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(from)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(to)||from>to)return json({error:"Período de exportação inválido."},400);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return json({error:"Período de exportação inválido."},400);
     try{
       const rows=await sql.query("SELECT p.id,p.receipt_file_key,p.receipt_file_name,p.paid_at,a.full_name AS athlete_name FROM public.payments p JOIN public.athletes a ON a.id=p.athlete_id WHERE p.paid_at::date BETWEEN $1::date AND $2::date AND p.receipt_file_key IS NOT NULL ORDER BY p.paid_at,a.full_name",[from,to]);
       if(!rows.length)return new Response(null,{status:204});
