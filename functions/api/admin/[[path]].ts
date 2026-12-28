@@ -26,6 +26,9 @@ function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "Content-Type":"application/json; charset=utf-8", "Cache-Control":"no-store" } });
 }
 
+
+function zipCrc32(bytes:Uint8Array){let crc=0xffffffff;for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;}
+function makeZip(files:{name:string;data:Uint8Array}[]){const encoder=new TextEncoder();const locals:Uint8Array[]=[];const centrals:Uint8Array[]=[];let offset=0;const put=(view:DataView,pos:number,value:number)=>view.setUint32(pos,value>>>0,true);for(const file of files){const name=encoder.encode(file.name);const crc=zipCrc32(file.data);const local=new Uint8Array(30+name.length+file.data.length);const lv=new DataView(local.buffer);lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,0,true);lv.setUint32(14,crc,true);put(lv,18,file.data.length);put(lv,22,file.data.length);lv.setUint16(26,name.length,true);lv.setUint16(28,0,true);local.set(name,30);local.set(file.data,30+name.length);locals.push(local);const central=new Uint8Array(46+name.length);const cv=new DataView(central.buffer);cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(10,0,true);cv.setUint32(16,crc,true);put(cv,20,file.data.length);put(cv,24,file.data.length);cv.setUint16(28,name.length,true);cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint16(36,0,true);put(cv,38,0);put(cv,42,offset);central.set(name,46);centrals.push(central);offset+=local.length;}const centralSize=centrals.reduce((n,x)=>n+x.length,0);const end=new Uint8Array(22);const ev=new DataView(end.buffer);ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);put(ev,12,centralSize);put(ev,16,offset);const all=[...locals,...centrals,end];const result=new Uint8Array(all.reduce((n,x)=>n+x.length,0));let cursor=0;for(const part of all){result.set(part,cursor);cursor+=part.length;}return result;}
 export const onRequest = async ({request,env}:Context) => {
   if (!env.DATABASE_URL) return json({error:"A ligação à base de dados não está configurada (DATABASE_URL)."},500);
   const authorization=request.headers.get("Authorization")||"";
@@ -54,7 +57,7 @@ export const onRequest = async ({request,env}:Context) => {
   const directorRegistrationResources=["registrations","documents","document-upload-url","document-download"];
   if(resource==="finance"){
     if(!isFinanceManager&&!(isCoach&&request.method==="GET"))return json({error:"Não tens permissões para consultar a área financeira."},403);
-  } else if(["finance-payment-upload-url","finance-payment-download"].includes(resource)){
+  } else if(["finance-payment-upload-url","finance-payment-download","finance-payment-export-receipts"].includes(resource)){
     if(!isFinanceManager&&!(isCoach&&request.method==="GET"&&resource==="finance-payment-download"))return json({error:"Não tens permissões para aceder a comprovativos de pagamento."},403);
   } else if(isSportsDirector && resource==="director-scope" && request.method==="GET") {
     // Metadata required to populate only the season/age-group assignments available to this director.
@@ -866,6 +869,21 @@ export const onRequest = async ({request,env}:Context) => {
     const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
     const upload_url=await getSignedUrl(s3,new PutObjectCommand({Bucket:"powertogether-documents",Key:key,ContentType:body.content_type}),{expiresIn:300});
     return json({upload_url,file_key:key,headers:{"Content-Type":body.content_type}});
+  }
+  if(resource==="finance-payment-export-receipts"&&request.method==="GET"){
+    if(!isFinanceManager)return json({error:"Não tens permissões para exportar comprovativos."},403);
+    if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de comprovativos não está configurado."},503);
+    const from=url.searchParams.get("from")||"";const to=url.searchParams.get("to")||"";
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(from)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(to)||from>to)return json({error:"Período de exportação inválido."},400);
+    try{
+      const rows=await sql.query("SELECT p.id,p.receipt_file_key,p.receipt_file_name,p.paid_at,a.full_name AS athlete_name FROM public.payments p JOIN public.athletes a ON a.id=p.athlete_id WHERE p.paid_at::date BETWEEN $1::date AND $2::date AND p.receipt_file_key IS NOT NULL ORDER BY p.paid_at,a.full_name",[from,to]);
+      if(!rows.length)return new Response(null,{status:204});
+      const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
+      const files:{name:string;data:Uint8Array}[]=[];const used=new Set<string>();
+      for(const row of rows){try{const object=await s3.send(new GetObjectCommand({Bucket:"powertogether-documents",Key:String(row.receipt_file_key)}));if(!object.Body)continue;const data=await object.Body.transformToByteArray();const original=String(row.receipt_file_name||String(row.receipt_file_key).split("/").pop()||"comprovativo").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-110)||"comprovativo";const date=String(row.paid_at||"").slice(0,10);const athlete=String(row.athlete_name||"Atleta").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,55);let name=date+"_"+athlete+"_"+original;let n=2;while(used.has(name)){name=date+"_"+athlete+"_"+n+"_"+original;n++;}used.add(name);files.push({name,data});}catch{/* skip a missing or inaccessible receipt and continue */}}
+      if(!files.length)return new Response(null,{status:204});
+      const zip=makeZip(files);return new Response(zip,{headers:{"Content-Type":"application/zip","Content-Disposition":'attachment; filename="Powertogether_Comprovativos_'+from+'_a_'+to+'.zip"',"Cache-Control":"no-store"}});
+    }catch(error){return json({error:error instanceof Error?error.message:"Não foi possível preparar os comprovativos."},500);}
   }
   if(resource==="finance-payment-link"&&request.method==="GET"){
     if(!env.AWS_ACCESS_KEY_ID||!env.AWS_SECRET_ACCESS_KEY||!env.AWS_ENDPOINT_URL_S3||!env.AWS_REGION)return json({error:"O armazenamento de comprovativos não está configurado."},503);
