@@ -873,7 +873,7 @@ export const onRequest = async ({request,env}:Context) => {
     const rows=await sql.query("SELECT p.receipt_file_key FROM public.payments p WHERE p.id=$1::uuid",[id]);
     if(!rows.length||!rows[0].receipt_file_key)return json({error:"Comprovativo não encontrado."},404);
     const s3=new S3Client({region:env.AWS_REGION,endpoint:env.AWS_ENDPOINT_URL_S3,forcePathStyle:true,credentials:{accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY}});
-    const download_url=await getSignedUrl(s3,new GetObjectCommand({Bucket:"powertogether-documents",Key:String(rows[0].receipt_file_key)}),{expiresIn:300});
+    const download_url=await getSignedUrl(s3,new GetObjectCommand({Bucket:"powertogether-documents",Key:String(rows[0].receipt_file_key)}),{expiresIn:86400});
     return Response.redirect(download_url,302);
   }
   if(resource==="coach-dashboard"){
