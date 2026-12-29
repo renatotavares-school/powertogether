@@ -273,10 +273,11 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       set("Capitão de Equipa",captain?.full_name||"");
       set("Camisola n",captain?.jersey_number??"");
       const agentFields=[["Agente Desp T","Benef n"],["Agente Desp 1","Benef n_2"],["Agente Desp 2","Benef n_3"],["Agente Desp 3","Benef n_4"]];
-      agents.forEach((agent,i)=>{
+      agentFields.forEach((fields,i)=>{
+        const agent=agents[i];
         const chosen=agent?.selected?agent:null;
-        set(agentFields[i][0],chosen?String(chosen.first_name||"")+" "+String(chosen.last_name||""):"");
-        set(agentFields[i][1],chosen?.inatel_number||"");
+        set(fields[0],chosen?String(chosen.first_name||"")+" "+String(chosen.last_name||""):"");
+        set(fields[1],chosen?.inatel_number||"");
       });
       const d=new Date(String(g.scheduled_at));
       set("Data",String(d.getDate()).padStart(2,"0"));
