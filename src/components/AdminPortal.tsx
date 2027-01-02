@@ -275,9 +275,9 @@ export default function AdminPortal({ token, userName, userEmail, onSignOut, fin
       }
       set("Capitão de Equipa",captain?.full_name||"");
       set("Camisola n",captain?.jersey_number??"");
-      const agentFields=[["Agente Desp T","Benef n"],["Agente Desp 1","Benef n_2"],["Agente Desp 2","Benef n_3"],["Agente Desp 3","Benef n_4"],["Agente Desp 4","Benef n_5"]];
+      const agentFields=[["Agente Desp T","Benef n"],["Agente Desp 1","Benef n_2"],["Agente Desp 2","Benef n_3"],["Agente Desp 3","Benef n_4"]];
       const directorAgents=[agents[3],agents[4]].filter(agent=>Boolean(agent?.selected));
-      const orderedAgents=[agents[0]?.selected?agents[0]:null,agents[1]?.selected?agents[1]:null,agents[2]?.selected?agents[2]:null,...directorAgents];
+      const orderedAgents=[agents[0]?.selected?agents[0]:null,agents[1]?.selected?agents[1]:null,...directorAgents];
       agentFields.forEach((fields,i)=>{
         const chosen=orderedAgents[i];
         set(fields[0],chosen?String(chosen.first_name||"")+" "+String(chosen.last_name||""):"");
