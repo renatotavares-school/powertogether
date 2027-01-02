@@ -31,7 +31,7 @@ const baseFields: Record<ModuleKey, Field[]> = {
     {key:"head_coach_id",label:"Treinador principal",type:"select"},{key:"assistant_coach_id",label:"Treinador adjunto",type:"select"},{key:"assistant_coach_2_id",label:"Treinador adjunto 2",type:"select"},
     {key:"sports_director_id",label:"Diretor desportivo",type:"select"},{key:"deputy_sports_director_id",label:"Sub-diretor desportivo",type:"select"},
     {key:"away_meeting_location",label:"Local de encontro (jogos fora)",placeholder:"Ex.: Pavilhão da Power"},
-    {key:"away_meeting_lead_hours",label:"Antecedência do encontro (horas)",type:"number",placeholder:"Ex.: 2"},
+    {key:"away_meeting_lead_hours",label:"Antecedência para ponto de encontro (horas)",type:"number",placeholder:"Ex.: 2"},
     {key:"home_meeting_lead_hours",label:"Antecedência da concentração no pavilhão (horas)",type:"number",placeholder:"Ex.: 1"},
     {key:"registration_fee",label:"Valor da inscrição (€)",type:"number"},{key:"monthly_fee",label:"Valor da mensalidade (€)",type:"number"},
     {key:"monthly_enabled",label:"Tem mensalidades?",type:"select",options:[{value:"true",label:"Sim"},{value:"false",label:"Não"}]},
